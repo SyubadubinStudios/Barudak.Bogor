@@ -1144,8 +1144,8 @@ public sealed class Population
         Position = vehicle.Ground,
         Forward = vehicle.Forward,
         Speed = agent?.Speed ?? MathF.Abs(vehicle.Speed),
-        HalfLength = vehicle.Spec.Length * 0.5f,
-        HalfWidth = vehicle.Spec.Radius * 0.8f,
+        HalfLength = vehicle.Spec.HalfLength,
+        HalfWidth = MathF.Max(vehicle.Spec.HalfWidth, vehicle.Spec.Radius * 0.8f),
         Id = vehicle.Id,
         Agent = agent,
         Vehicle = vehicle,
@@ -1224,8 +1224,8 @@ public sealed class Population
             Vector2 position = vehicle.Ground;
             Vector2 forward = vehicle.Forward;
             Vector2 left = MathUtil.Left(forward);
-            float halfLength = vehicle.Spec.Length * 0.5f;
-            float halfWidth = vehicle.Spec.Radius * 0.8f;
+            float halfLength = vehicle.Spec.HalfLength;
+            float halfWidth = MathF.Max(vehicle.Spec.HalfWidth, vehicle.Spec.Radius * 0.8f);
             float braking = vehicle.Spec.Braking;
             float lookAhead = 7f + (agent.Speed * 0.9f);
             bool blockedByPlayer = IsAhead(position, forward, focus, lookAhead, 1.6f + playerRadius);
@@ -1593,8 +1593,15 @@ public sealed class Population
 
     private void PlaceOnKerb(Pedestrian pedestrian)
     {
-        Vector2 point = pedestrian.Edge.Sample(pedestrian.Distance, out Vector2 direction);
-        float offset = (pedestrian.Edge.Width * 0.5f) + (pedestrian.Edge.Kind == RoadKind.Gang ? -0.6f : 1.2f);
+        Vector2 point = pedestrian.Edge.SampleSection(pedestrian.Distance, out Vector2 direction);
+        bool hasSidewalk = pedestrian.Edge.HasSidewalkAt(pedestrian.Distance, pedestrian.Side);
+        if (!hasSidewalk && pedestrian.Edge.HasSidewalkAt(pedestrian.Distance, -pedestrian.Side))
+        {
+            pedestrian.Side = -pedestrian.Side;
+            hasSidewalk = true;
+        }
+
+        float offset = (pedestrian.Edge.Width * 0.5f) + (pedestrian.Edge.Kind == RoadKind.Gang ? -0.6f : hasSidewalk ? 0.78f : 1.05f);
         Vector2 position = point + (MathUtil.Left(direction) * pedestrian.Side * offset);
         pedestrian.Position = position.ToWorld(_map.Terrain.HeightAt(position));
         pedestrian.Yaw = MathUtil.YawOf(direction * pedestrian.Direction);
@@ -1649,9 +1656,10 @@ public sealed class Population
             {
                 case PedestrianState.Shelter:
                     p.Speed = 0f;
-                    // Step slightly back from the kerb toward shop awnings while sheltering.
+                    // Step slightly back toward shop awnings while staying cleanly on the outer edge of the sidewalk.
                     Vector2 shelterEdge = p.Edge.Sample(p.Distance, out Vector2 sDir);
-                    float shelterOffset = (p.Edge.Width * 0.5f) + (p.Edge.Kind == RoadKind.Gang ? -0.4f : 2.15f);
+                    bool shelterSidewalk = p.Edge.HasSidewalkAt(p.Distance, p.Side);
+                    float shelterOffset = (p.Edge.Width * 0.5f) + (p.Edge.Kind == RoadKind.Gang ? -0.4f : shelterSidewalk ? 1.32f : 1.85f);
                     Vector2 shelterPos = _map.ResolveCircle(shelterEdge + (MathUtil.Left(sDir) * p.Side * shelterOffset), 0.35f, out _);
                     Vector2 tucked = Vector2.Lerp(position, shelterPos, MathUtil.Damp(3.5f, dt));
                     p.Position = tucked.ToWorld(_map.Terrain.HeightAt(tucked));

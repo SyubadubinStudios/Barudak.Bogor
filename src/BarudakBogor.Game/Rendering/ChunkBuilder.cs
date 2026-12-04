@@ -52,7 +52,7 @@ public sealed class ChunkData
 public static class ChunkBuilder
 {
     private const int Cells = (int)(WorldMap.ChunkSize / Terrain.Cell);
-    private const float RoadLift = 0.12f;
+    private const float RoadLift = RoadNetwork.RoadLift;
 
     /// <param name="detail">
     /// True for chunks near the player. A distant chunk gets the same ground and roads, but its
@@ -282,33 +282,28 @@ public static class ChunkBuilder
                 _ => data.RoadMain,
             };
             Vector2[] points = edge.Points;
-            Vector2 a = points[segment];
-            Vector2 b = points[segment + 1];
-            Vector2 ta = Tangent(points, segment);
-            Vector2 tb = Tangent(points, segment + 1);
             float va = edge.DistanceAtVertex(segment) / 12f;
             float vb = edge.DistanceAtVertex(segment + 1) / 12f;
+            float vm = (va + vb) * 0.5f;
             float half = edge.Width * 0.5f;
 
-            // Two pieces per segment so the ribbon hugs the terrain lattice.
-            Vector2 mid = (a + b) * 0.5f;
-            Vector2 tm = Vector2.Normalize(ta + tb);
-            Ribbon(mesh, terrain, min, a, ta, va, mid, tm, (va + vb) * 0.5f, half);
-            Ribbon(mesh, terrain, min, mid, tm, (va + vb) * 0.5f, b, tb, vb, half);
+            // Two pieces per segment using the exact same cross-sections as RoadNetwork.BuildSurfaces / SurfaceAt.
+            int k0 = segment * 2;
+            (Vector2 a, Vector2 ta) = edge.Section(k0);
+            (Vector2 mid, Vector2 tm) = edge.Section(k0 + 1);
+            (Vector2 b, Vector2 tb) = edge.Section(k0 + 2);
+            float h0 = edge.ProfileAt(k0) + RoadLift;
+            float hm = edge.ProfileAt(k0 + 1) + RoadLift;
+            float h1 = edge.ProfileAt(k0 + 2) + RoadLift;
 
-            // Raised urban sidewalks (trotoar) with kanstin hitam-putih curbs along Bogor city streets.
-            if (detail && edge.Kind is RoadKind.Arterial or RoadKind.Street
-                && edge.Length > 18f
-                && map.LandUseAt(mid) is LandUse.Kota or LandUse.Pasar or LandUse.Modern or LandUse.Kampus or LandUse.Kampung
-                && map.Terrain.CorridorClearance(mid) > 10f)
+            Ribbon(mesh, min, a, ta, h0, va, mid, tm, hm, vm, half);
+            Ribbon(mesh, min, mid, tm, hm, vm, b, tb, h1, vb, half);
+
+            // Raised urban sidewalks (trotoar) with kanstin hitam-putih curbs where validated by RoadNetwork.BuildSidewalks.
+            if (detail)
             {
-                float d0 = edge.DistanceAtVertex(segment);
-                float d1 = edge.DistanceAtVertex(segment + 1);
-                if (d0 >= 5f && d1 <= edge.Length - 5f)
-                {
-                    SidewalkRibbon(data.Sidewalks, terrain, min, a, ta, va * 2f, mid, tm, (va + vb), half, 1.55f);
-                    SidewalkRibbon(data.Sidewalks, terrain, min, mid, tm, (va + vb), b, tb, vb * 2f, half, 1.55f);
-                }
+                SidewalkHalfSegment(data.Sidewalks, terrain, min, edge, k0, a, ta, h0, va * 2f, mid, tm, hm, vm * 2f, half);
+                SidewalkHalfSegment(data.Sidewalks, terrain, min, edge, k0 + 1, mid, tm, hm, vm * 2f, b, tb, h1, vb * 2f, half);
             }
 
             if (segment == 0)
@@ -334,14 +329,14 @@ public static class ChunkBuilder
             float radius = node.MaxWidth * 0.62f;
             MeshData mesh = data.Asphalt;
             Vector2 c = node.Position;
-            uint centre = mesh.Add(Local(c, terrain.HeightAt(c) + RoadLift + 0.03f, min), Vector3.UnitY, new Vector2(0.5f, 0.5f));
+            uint centre = mesh.Add(Local(c, terrain.CarriagewayHeightAt(c) + RoadLift + 0.025f, min), Vector3.UnitY, new Vector2(0.5f, 0.5f));
             const int sides = 12;
             uint first = 0;
             for (int i = 0; i < sides; i++)
             {
                 float angle = i * MathUtil.Tau / sides;
                 Vector2 p = c + (new Vector2(MathF.Cos(angle), MathF.Sin(angle)) * radius);
-                uint index = mesh.Add(Local(p, terrain.HeightAt(p) + RoadLift + 0.03f, min), Vector3.UnitY, new Vector2(0.5f + (MathF.Cos(angle) * 0.4f), p.Y / 12f));
+                uint index = mesh.Add(Local(p, terrain.CarriagewayHeightAt(p) + RoadLift + 0.025f, min), Vector3.UnitY, new Vector2(0.5f + (MathF.Cos(angle) * 0.4f), p.Y / 12f));
                 if (i == 0)
                 {
                     first = index;
@@ -365,53 +360,76 @@ public static class ChunkBuilder
         return d.LengthSquared() > 1e-6f ? Vector2.Normalize(d) : Vector2.UnitY;
     }
 
-    private static void Ribbon(MeshData mesh, Terrain terrain, Vector2 origin, Vector2 a, Vector2 ta, float va, Vector2 b, Vector2 tb, float vb, float half)
+    private static void Ribbon(MeshData mesh, Vector2 origin, Vector2 a, Vector2 ta, float ha, float va, Vector2 b, Vector2 tb, float hb, float vb, float half)
     {
         Vector2 la = a + (MathUtil.Left(ta) * half);
         Vector2 ra = a - (MathUtil.Left(ta) * half);
         Vector2 lb = b + (MathUtil.Left(tb) * half);
         Vector2 rb = b - (MathUtil.Left(tb) * half);
-        // The whole cross-section rides on the highest of its three samples so the verge never pokes through.
-        float ha = MathF.Max(terrain.HeightAt(a), MathF.Max(terrain.HeightAt(la), terrain.HeightAt(ra))) + RoadLift;
-        float hb = MathF.Max(terrain.HeightAt(b), MathF.Max(terrain.HeightAt(lb), terrain.HeightAt(rb))) + RoadLift;
         mesh.Quad(
             Local(ra, ha, origin), Local(rb, hb, origin), Local(lb, hb, origin), Local(la, ha, origin),
             Vector3.UnitY,
             new Vector2(1f, va), new Vector2(1f, vb), new Vector2(0f, vb), new Vector2(0f, va));
     }
 
-    /// <summary>Builds raised 3D sidewalks with black-and-white kanstin curb faces on both sides of a street.</summary>
-    private static void SidewalkRibbon(MeshData mesh, Terrain terrain, Vector2 origin, Vector2 a, Vector2 ta, float va, Vector2 b, Vector2 tb, float vb, float roadHalf, float width)
+    /// <summary>Builds validated raised 3D sidewalks with black-and-white kanstin curbs, outer skirts, and end caps.</summary>
+    private static void SidewalkHalfSegment(
+        MeshData mesh, Terrain terrain, Vector2 origin, RoadEdge edge, int k,
+        Vector2 a, Vector2 ta, float ha, float va, Vector2 b, Vector2 tb, float hb, float vb, float roadHalf)
     {
-        const float curbHeight = 0.16f;
+        const float curbHeight = RoadNetwork.SidewalkCurbHeight;
+        const float width = RoadNetwork.SidewalkWidth;
         Vector2 leftA = MathUtil.Left(ta);
         Vector2 leftB = MathUtil.Left(tb);
-        float ha = MathF.Max(terrain.HeightAt(a), MathF.Max(terrain.HeightAt(a + (leftA * roadHalf)), terrain.HeightAt(a - (leftA * roadHalf)))) + RoadLift;
-        float hb = MathF.Max(terrain.HeightAt(b), MathF.Max(terrain.HeightAt(b + (leftB * roadHalf)), terrain.HeightAt(b - (leftB * roadHalf)))) + RoadLift;
 
         foreach (float side in (ReadOnlySpan<float>)[1f, -1f])
         {
+            if (!edge.HasSidewalk(k, side))
+            {
+                continue;
+            }
+
             Vector2 inA = a + (leftA * side * roadHalf);
             Vector2 outA = a + (leftA * side * (roadHalf + width));
             Vector2 inB = b + (leftB * side * roadHalf);
             Vector2 outB = b + (leftB * side * (roadHalf + width));
             Vector3 inward = new(-leftA.X * side, 0f, -leftA.Y * side);
+            Vector3 outward = -inward;
 
-            Vector3 topInA = Local(inA, ha + curbHeight, origin);
-            Vector3 topOutA = Local(outA, ha + curbHeight, origin);
-            Vector3 topInB = Local(inB, hb + curbHeight, origin);
-            Vector3 topOutB = Local(outB, hb + curbHeight, origin);
-            Vector3 botInA = Local(inA, ha - 0.04f, origin);
-            Vector3 botInB = Local(inB, hb - 0.04f, origin);
+            float topHa = ha + curbHeight;
+            float topHb = hb + curbHeight;
+            float botOutHa = MathF.Min(ha - 0.08f, terrain.SolidAt(outA.X, outA.Y) - 0.08f);
+            float botOutHb = MathF.Min(hb - 0.08f, terrain.SolidAt(outB.X, outB.Y) - 0.08f);
 
-            // Top paving deck (U in 0.25..1.0)
+            Vector3 topInA = Local(inA, topHa, origin);
+            Vector3 topOutA = Local(outA, topHa, origin);
+            Vector3 topInB = Local(inB, topHb, origin);
+            Vector3 topOutB = Local(outB, topHb, origin);
+            Vector3 botInA = Local(inA, ha - 0.05f, origin);
+            Vector3 botInB = Local(inB, hb - 0.05f, origin);
+            Vector3 botOutA = Local(outA, botOutHa, origin);
+            Vector3 botOutB = Local(outB, botOutHb, origin);
+
+            // Top paving deck (U in 0.25..1.0), inner kanstin curb (U in 0..0.24), and outer concrete skirt.
             if (side > 0f)
             {
                 mesh.Quad(topInA, topInB, topOutB, topOutA, Vector3.UnitY,
                     new Vector2(0.25f, va), new Vector2(0.25f, vb), new Vector2(1f, vb), new Vector2(1f, va));
-                // Curb riser facing the road (U in 0..0.24 = kanstin hitam-putih)
                 mesh.Quad(botInA, botInB, topInB, topInA, inward,
                     new Vector2(0f, va), new Vector2(0f, vb), new Vector2(0.24f, vb), new Vector2(0.24f, va));
+                mesh.Quad(topOutA, topOutB, botOutB, botOutA, outward,
+                    new Vector2(0.26f, va), new Vector2(0.26f, vb), new Vector2(0.32f, vb), new Vector2(0.32f, va));
+                if (!edge.HasSidewalk(k - 1, side))
+                {
+                    mesh.Quad(botInA, topInA, topOutA, botOutA, new Vector3(-ta.X, 0f, -ta.Y),
+                        new Vector2(0.26f, va), new Vector2(0.32f, va), new Vector2(0.32f, va + 0.2f), new Vector2(0.26f, va + 0.2f));
+                }
+
+                if (!edge.HasSidewalk(k + 1, side))
+                {
+                    mesh.Quad(botOutB, topOutB, topInB, botInB, new Vector3(tb.X, 0f, tb.Y),
+                        new Vector2(0.26f, vb), new Vector2(0.32f, vb), new Vector2(0.32f, vb + 0.2f), new Vector2(0.26f, vb + 0.2f));
+                }
             }
             else
             {
@@ -419,6 +437,19 @@ public static class ChunkBuilder
                     new Vector2(1f, va), new Vector2(1f, vb), new Vector2(0.25f, vb), new Vector2(0.25f, va));
                 mesh.Quad(topInA, topInB, botInB, botInA, inward,
                     new Vector2(0.24f, va), new Vector2(0.24f, vb), new Vector2(0f, vb), new Vector2(0f, va));
+                mesh.Quad(botOutA, botOutB, topOutB, topOutA, outward,
+                    new Vector2(0.32f, va), new Vector2(0.32f, vb), new Vector2(0.26f, vb), new Vector2(0.26f, va));
+                if (!edge.HasSidewalk(k - 1, side))
+                {
+                    mesh.Quad(botOutA, topOutA, topInA, botInA, new Vector3(-ta.X, 0f, -ta.Y),
+                        new Vector2(0.26f, va), new Vector2(0.32f, va), new Vector2(0.32f, va + 0.2f), new Vector2(0.26f, va + 0.2f));
+                }
+
+                if (!edge.HasSidewalk(k + 1, side))
+                {
+                    mesh.Quad(botInB, topInB, topOutB, botOutB, new Vector3(tb.X, 0f, tb.Y),
+                        new Vector2(0.26f, vb), new Vector2(0.32f, vb), new Vector2(0.32f, vb + 0.2f), new Vector2(0.26f, vb + 0.2f));
+                }
             }
         }
     }

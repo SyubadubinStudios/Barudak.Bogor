@@ -4,6 +4,14 @@ Dibuat oleh Ariana Mischa Fadhila dari Syubadubin Studios.
 
 Roadmap ada di [PLAN.md](PLAN.md). Entri terbaru di atas.
 
+## 2026-12-04 — Perbaikan trotoar, ketinggian pijakan warga, & tabrakan OBB kendaraan (`v0.5.1`)
+
+Diverifikasi dengan **93 tes Core (lulus semua)**, build Release, serta verifikasi visual `--capture` pada ruas jalan dan trotoar kota Bogor. Dirilis sebagai `v0.5.1`.
+
+- **Penyatuan tinggi trotoar & pijakan warga (`Roads.cs`, `Terrain.cs`, `Population.cs`, `ChunkBuilder.cs`)**: `Roads.SurfaceAt` kini memakai uji poligon quad eksak (`PointInQuad`) terhadap geometri trotoar yang sama persis dengan `ChunkBuilder`, mengembalikan elevasi puncak trotoar (`RoadLift + SidewalkCurbHeight`) agar kaki pejalan kaki maupun pemain menapak rata tanpa pernah tenggelam. `Population.PlaceOnKerb` menggunakan `SampleSection` dan otomatis memilih sisi jalan yang bertrotoar.
+- **Penempatan trotoar bebas tumpang tindih peta nyata (`Roads.cs`, `WorldGenerator.cs`, `ChunkBuilder.cs`)**: `RoadNetwork.BuildSidewalks` memvalidasi sisi kiri & kanan tiap setengah segmen jalan secara terpisah—menolak trotoar yang menabrak aspal ruas lain (seperti median jalur ganda Jl. Pajajaran dan cabang Y), cakram simpang, jembatan, air, bangunan OSM, atau tikungan melintir (`IsConvexQuad`), menghapus potongan tunggal yatim, serta menambahkan dinding luar (*skirt*) dan tutup ujung (*end-cap*) solid.
+- **Deteksi tabrakan OBB pemain vs kendaraan (`Vehicle.cs`, `GameSession.cs`, `Population.cs`, `StoryMissions.cs`)**: menambahkan dimensi `HalfLength`/`HalfWidth` sesuai model 3D bumper-ke-bumper, mengganti tabrakan lingkaran di `ResolveTrafficContacts` menjadi **Circle-vs-OBB** saat berjalan kaki dan **OBB-vs-OBB (SAT)** saat mengemudi agar tidak lagi menembus bagian depan/belakang mobil, serta menyesuaikan jarak interaksi kendaraan, tabrakan KRL, lalu lintas, dan jalur salip pengejar prolog.
+
 ## 2026-12-04 — Rigging ulang Rodin 17-tulang, penyempurnaan model/rig/animasi Blender, musik Pop Sunda ala Doel Sumbang & penempatan NPC berbasis lokasi (sesi 13)
 
 Diverifikasi dengan **90 tes Core (lulus semua)**, build Release Desktop & Android APK bertanda tangan (`arm64-v8a`, AOT, `v0.5.0`, `AssetVersion = 0.5.0-sunda-bogor3d`) tanpa galat, tur tangkapan layar penuh `--capture docs/images`, serta paket konten marketing & 6 karya 2D GPT Image Flare di `docs/marketing/`. Dirilis sebagai `v0.5.0`.

@@ -265,10 +265,10 @@ public sealed class GameSession
         vehicle.Occupied = false;
         vehicle.Horn = false;
         Player.Vehicle = null;
-        // Step out on the left (kerb side), or stay put behind a cart.
+        // Step out on the left (kerb side) cleanly outside the vehicle's OBB, or stay put behind a cart.
         Vector2 exit = vehicle.Spec.IsCart
-            ? vehicle.Ground - (vehicle.Forward * 1.3f)
-            : vehicle.Ground + (MathUtil.Left(vehicle.Forward) * (vehicle.Spec.Radius + 0.9f));
+            ? vehicle.Ground - (vehicle.Forward * (vehicle.Spec.HalfLength + Player.Radius + 0.35f))
+            : vehicle.Ground + (MathUtil.Left(vehicle.Forward) * (vehicle.Spec.HalfWidth + Player.Radius + 0.55f));
         exit = Map.ResolveCircle(exit, Player.Radius, out _);
         Player.Teleport(Map, exit, vehicle.Yaw);
         Emit(new GameEvent(GameEventKind.ExitVehicle, L.Empty, vehicle.Position));
@@ -477,74 +477,214 @@ public sealed class GameSession
 
     private void ResolveTrafficContacts()
     {
-        Vector2 position = Player.Ground;
-        float radius = Player.Vehicle?.Spec.Radius ?? Player.Radius;
-        foreach (Vehicle other in Population.Traffic)
+        Vector2 start = Player.Ground;
+        Vector2 position = start;
+        Vehicle? playerVehicle = Player.Vehicle;
+        for (int pass = 0; pass < 2; pass++)
         {
-            PushApart(other, ref position, radius);
-        }
-
-        foreach (Vehicle other in _vehicles)
-        {
-            if (other != Player.Vehicle)
+            foreach (Vehicle other in Population.Traffic)
             {
-                PushApart(other, ref position, radius);
+                ResolveVehicleContact(playerVehicle, other, ref position);
+            }
+
+            foreach (Vehicle other in _vehicles)
+            {
+                if (other != playerVehicle)
+                {
+                    ResolveVehicleContact(playerVehicle, other, ref position);
+                }
             }
         }
 
-        // The train is a wall: step or bounce off its side, never through it.
-        if (Train is { } train && train.Track.Closest(position, Train.HalfWidth + radius, out float lateral, out float along, out _)
-            && along > train.Tail - 0.5f && along < train.Tail + train.Length + 0.5f)
+        // The train is a wall: step or bounce off its side, never through it (using full OBB projection for cars).
+        if (Train is { } train)
         {
-            train.Track.Sample(along, out Vector2 heading, out _);
-            Vector2 away = MathUtil.Left(heading) * (lateral >= 0f ? 1f : -1f);
-            position += away * (Train.HalfWidth + radius - MathF.Abs(lateral));
-            if (Player.Vehicle is { } stopped && Vector2.Dot(stopped.Velocity, away) < 0f)
+            float reach = playerVehicle is null
+                ? Train.HalfWidth + Player.Radius
+                : Train.HalfWidth + MathF.Max(playerVehicle.Spec.HalfLength, playerVehicle.Spec.HalfWidth);
+            if (train.Track.Closest(position, reach, out float lateral, out float along, out _)
+                && along > train.Tail - 0.5f && along < train.Tail + train.Length + 0.5f)
             {
-                stopped.Velocity -= away * Vector2.Dot(stopped.Velocity, away) * 1.2f;
+                train.Track.Sample(along, out Vector2 heading, out _);
+                Vector2 trackLeft = MathUtil.Left(heading);
+                float bodyExtent = playerVehicle is null
+                    ? Player.Radius
+                    : (MathF.Abs(Vector2.Dot(playerVehicle.Forward, trackLeft)) * playerVehicle.Spec.HalfLength)
+                      + (MathF.Abs(Vector2.Dot(MathUtil.Left(playerVehicle.Forward), trackLeft)) * playerVehicle.Spec.HalfWidth);
+                float needed = Train.HalfWidth + bodyExtent;
+                if (MathF.Abs(lateral) < needed)
+                {
+                    Vector2 away = trackLeft * (lateral >= 0f ? 1f : -1f);
+                    position += away * (needed - MathF.Abs(lateral));
+                    if (playerVehicle is not null && Vector2.Dot(playerVehicle.Velocity, away) < 0f)
+                    {
+                        playerVehicle.Velocity -= away * Vector2.Dot(playerVehicle.Velocity, away) * 1.2f;
+                    }
+                }
             }
         }
 
-        if (position != Player.Ground)
+        if (position != start)
         {
-            if (Player.Vehicle is { } vehicle)
+            if (playerVehicle is not null)
             {
-                vehicle.Position = position.ToWorld(Map.Terrain.HeightAt(position));
+                position = Map.ResolveCircle(position, playerVehicle.Spec.Radius, out _);
+                playerVehicle.Position = position.ToWorld(Map.Terrain.HeightAt(position));
+                if (playerVehicle.Spec.IsCart)
+                {
+                    Vector2 seat = position - (playerVehicle.Forward * 1.2f);
+                    Player.Position = seat.ToWorld(Map.Terrain.HeightAt(seat));
+                }
+                else
+                {
+                    Player.Position = playerVehicle.Position;
+                }
             }
             else
             {
-                Player.Position = position.ToWorld(Player.Position.Y);
+                position = Map.ResolveCircle(position, Player.Radius, out _);
+                float y = Player.Grounded ? Map.Terrain.HeightAt(position) : Player.Position.Y;
+                Player.Position = position.ToWorld(y);
             }
         }
     }
 
-    private void PushApart(Vehicle other, ref Vector2 position, float radius)
+    private void ResolveVehicleContact(Vehicle? playerVehicle, Vehicle other, ref Vector2 position)
     {
-        Vector2 offset = position - other.Ground;
-        float reach = radius + other.Spec.Radius;
-        float d2 = offset.LengthSquared();
-        if (d2 >= reach * reach || d2 < 1e-6f)
+        Vector2 normal;
+        float penetration;
+        if (playerVehicle is null)
+        {
+            if (!IntersectCircleObb(position, Player.Radius, other.Ground, other.Forward, other.Spec.HalfLength, other.Spec.HalfWidth, out normal, out penetration))
+            {
+                return;
+            }
+
+            position += normal * penetration;
+            return;
+        }
+
+        if (!IntersectObbObb(
+                position, playerVehicle.Forward, playerVehicle.Spec.HalfLength, playerVehicle.Spec.HalfWidth,
+                other.Ground, other.Forward, other.Spec.HalfLength, other.Spec.HalfWidth,
+                out normal, out penetration))
         {
             return;
         }
 
-        float distance = MathF.Sqrt(d2);
-        Vector2 normal = offset / distance;
-        position += normal * (reach - distance);
-        if (Player.Vehicle is { } vehicle)
+        position += normal * penetration;
+        float into = Vector2.Dot(playerVehicle.Velocity, normal);
+        if (into < 0f)
         {
-            float into = Vector2.Dot(vehicle.Velocity, normal);
-            if (into < 0f)
+            if (-into > 5f && _crashCooldown <= 0f)
             {
-                if (-into > 5f && _crashCooldown <= 0f)
-                {
-                    _crashCooldown = 0.6f;
-                    Emit(new GameEvent(GameEventKind.Crash, L.Empty, vehicle.Position, -into));
-                }
+                _crashCooldown = 0.6f;
+                Emit(new GameEvent(GameEventKind.Crash, L.Empty, playerVehicle.Position, -into));
+            }
 
-                vehicle.Velocity -= normal * into * 1.2f;
+            playerVehicle.Velocity -= normal * into * 1.2f;
+        }
+    }
+
+    /// <summary>Exact 2D circle vs oriented bounding box test; returns outward normal from box to circle and penetration depth.</summary>
+    internal static bool IntersectCircleObb(
+        Vector2 circlePos, float radius,
+        Vector2 boxPos, Vector2 boxForward, float halfLength, float halfWidth,
+        out Vector2 normal, out float penetration)
+    {
+        Vector2 offset = circlePos - boxPos;
+        float bound = halfLength + halfWidth + radius;
+        if (offset.LengthSquared() >= bound * bound)
+        {
+            normal = default;
+            penetration = 0f;
+            return false;
+        }
+
+        Vector2 boxLeft = MathUtil.Left(boxForward);
+        float along = Vector2.Dot(offset, boxForward);
+        float side = Vector2.Dot(offset, boxLeft);
+        float clampedAlong = Math.Clamp(along, -halfLength, halfLength);
+        float clampedSide = Math.Clamp(side, -halfWidth, halfWidth);
+        float dx = along - clampedAlong;
+        float dz = side - clampedSide;
+        float distSq = (dx * dx) + (dz * dz);
+        if (distSq >= radius * radius)
+        {
+            normal = default;
+            penetration = 0f;
+            return false;
+        }
+
+        if (distSq > 1e-8f)
+        {
+            float dist = MathF.Sqrt(distSq);
+            normal = (boxForward * (dx / dist)) + (boxLeft * (dz / dist));
+            penetration = radius - dist;
+            return true;
+        }
+
+        // Circle centre is inside the vehicle rectangle: push out through the closest face.
+        float penAlong = halfLength - MathF.Abs(along);
+        float penSide = halfWidth - MathF.Abs(side);
+        if (penAlong < penSide)
+        {
+            normal = along >= 0f ? boxForward : -boxForward;
+            penetration = penAlong + radius;
+        }
+        else
+        {
+            normal = side >= 0f ? boxLeft : -boxLeft;
+            penetration = penSide + radius;
+        }
+
+        return true;
+    }
+
+    /// <summary>Exact 2D OBB vs OBB Separating Axis Theorem test; returns MTV normal pointing from B to A.</summary>
+    internal static bool IntersectObbObb(
+        Vector2 posA, Vector2 fwdA, float hlA, float hwA,
+        Vector2 posB, Vector2 fwdB, float hlB, float hwB,
+        out Vector2 normal, out float penetration)
+    {
+        Vector2 delta = posA - posB;
+        float maxBound = hlA + hwA + hlB + hwB;
+        if (delta.LengthSquared() >= maxBound * maxBound)
+        {
+            normal = default;
+            penetration = 0f;
+            return false;
+        }
+
+        Vector2 leftA = MathUtil.Left(fwdA);
+        Vector2 leftB = MathUtil.Left(fwdB);
+        ReadOnlySpan<Vector2> axes = [fwdA, leftA, fwdB, leftB];
+        float bestOverlap = float.MaxValue;
+        Vector2 bestAxis = Vector2.UnitX;
+
+        foreach (Vector2 axis in axes)
+        {
+            float projA = (MathF.Abs(Vector2.Dot(fwdA, axis)) * hlA) + (MathF.Abs(Vector2.Dot(leftA, axis)) * hwA);
+            float projB = (MathF.Abs(Vector2.Dot(fwdB, axis)) * hlB) + (MathF.Abs(Vector2.Dot(leftB, axis)) * hwB);
+            float dist = Vector2.Dot(delta, axis);
+            float overlap = (projA + projB) - MathF.Abs(dist);
+            if (overlap <= 0f)
+            {
+                normal = default;
+                penetration = 0f;
+                return false;
+            }
+
+            if (overlap < bestOverlap)
+            {
+                bestOverlap = overlap;
+                bestAxis = dist < 0f ? -axis : axis;
             }
         }
+
+        normal = bestAxis;
+        penetration = bestOverlap;
+        return true;
     }
 
     private void UpdateFocus()
@@ -584,14 +724,18 @@ public sealed class GameSession
     private Vehicle? NearestFreeVehicle(Vector2 position)
     {
         Vehicle? nearest = null;
-        float best = float.MaxValue;
+        float best = 1.75f;
         foreach (Vehicle vehicle in _vehicles)
         {
-            float reach = vehicle.Spec.Radius + 1.6f;
-            float d2 = Vector2.DistanceSquared(position, vehicle.Ground);
-            if (!vehicle.Occupied && d2 < reach * reach && d2 < best)
+            if (vehicle.Occupied)
             {
-                best = d2;
+                continue;
+            }
+
+            float distance = vehicle.DistanceToBody(position);
+            if (distance < best)
+            {
+                best = distance;
                 nearest = vehicle;
             }
         }

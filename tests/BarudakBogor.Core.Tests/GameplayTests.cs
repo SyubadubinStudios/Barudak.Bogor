@@ -795,4 +795,77 @@ public sealed class GameplayTests(WorldFixture fixture)
             Assert.DoesNotContain("poi.", Loc.Name(fixture.Map[id].NameKey).En);
         }
     }
+
+    [Fact]
+    public void PlayerCannotClipIntoFrontOfVehicle()
+    {
+        GameSession session = NewSession();
+        Vehicle car = session.Vehicles.First(v => v.Spec.Kind is VehicleKind.Angkot or VehicleKind.MobilKeluarga);
+        // Place the car in an open spot facing +Z and walk the player straight into its front bumper.
+        Vector2 origin = _map[PoiId.TuguKujang].RoadPoint;
+        car.Place(_map, origin, 0f);
+        Vector2 frontApproach = origin + (car.Forward * (car.Spec.HalfLength + 1.4f));
+        session.Player.Teleport(_map, frontApproach, MathF.PI);
+
+        // CameraYaw = 0 => Move.Y = -1 walks in -Z (straight into the +Z front bumper of the car).
+        InputState walkIntoHood = new() { Move = new Vector2(0f, -1f), Run = true, CameraYaw = 0f };
+        for (int i = 0; i < 90; i++)
+        {
+            session.Update(Step, walkIntoHood);
+            Vector2 rel = session.Player.Ground - car.Ground;
+            float along = Vector2.Dot(rel, car.Forward);
+            float side = MathF.Abs(Vector2.Dot(rel, MathUtil.Left(car.Forward)));
+            if (side < car.Spec.HalfWidth + Player.Radius - 0.05f)
+            {
+                Assert.True(MathF.Abs(along) >= car.Spec.HalfLength + Player.Radius - 0.04f,
+                    $"player clipped into front/rear of {car.Spec.Kind}: along={along:0.00}, needed>={car.Spec.HalfLength + Player.Radius:0.00}");
+            }
+        }
+
+        // Also check car-vs-car nose-to-nose OBB collision (player driving straight into a parked car).
+        Vehicle playerCar = session.Vehicles.First(v => v != car && v.Spec.Motorised);
+        playerCar.Place(_map, origin + (car.Forward * (car.Spec.HalfLength + playerCar.Spec.HalfLength + 4f)), MathF.PI);
+        session.EnterVehicle(playerCar);
+        InputState driveIntoFront = new() { Move = new Vector2(0f, 1f) };
+        for (int i = 0; i < 90; i++)
+        {
+            session.Update(Step, driveIntoFront);
+            float sep = Vector2.Dot(playerCar.Ground - car.Ground, car.Forward);
+            float side = MathF.Abs(Vector2.Dot(playerCar.Ground - car.Ground, MathUtil.Left(car.Forward)));
+            if (side < car.Spec.HalfWidth + playerCar.Spec.HalfWidth - 0.05f)
+            {
+                Assert.True(MathF.Abs(sep) >= car.Spec.HalfLength + playerCar.Spec.HalfLength - 0.1f,
+                    $"player vehicle clipped into {car.Spec.Kind}: sep={sep:0.00}, needed>={car.Spec.HalfLength + playerCar.Spec.HalfLength:0.00}");
+            }
+        }
+    }
+
+    [Fact]
+    public void PedestriansOnSidewalksStandFlushOnPaving()
+    {
+        GameSession session = NewSession();
+        session.Clock.Set(1, 10f);
+        session.Weather.Locked = true;
+        session.Weather.Set(WeatherKind.Cerah);
+        session.Player.Teleport(_map, _map[PoiId.TuguKujang].RoadPoint, 0f);
+        Run(session, 15f);
+
+        int checkedOnSidewalk = 0;
+        foreach (Pedestrian p in session.Population.Pedestrians)
+        {
+            Vector2 pos = p.Position.Xz();
+            if (_map.Roads.Nearest(pos, 14f) is { } hit
+                && MathF.Abs(hit.Lateral) >= (hit.Edge.Width * 0.5f) - 0.02f
+                && MathF.Abs(hit.Lateral) <= (hit.Edge.Width * 0.5f) + RoadNetwork.SidewalkWidth + 0.05f
+                && hit.Edge.HasSidewalkAt(hit.Distance, hit.Lateral >= 0f ? 1f : -1f))
+            {
+                float deck = hit.Edge.SurfaceAt(hit.Distance) + RoadNetwork.SidewalkDeckLift;
+                Assert.True(p.Position.Y >= deck - 0.06f,
+                    $"pedestrian {p.Kind} state={p.State} at {pos.X:0.0},{pos.Y:0.0} on edge {hit.Edge.Id} dist={hit.Distance:0.0}/{hit.Edge.Length:0.0} lat={hit.Lateral:0.00} (w={hit.Edge.Width}) sunk {deck - p.Position.Y:0.00} m (y={p.Position.Y:0.00}, hAt={_map.Terrain.HeightAt(pos):0.00}, surf={_map.Roads.SurfaceAt(pos.X, pos.Y):0.00}, ground={_map.Terrain.GroundAt(pos.X, pos.Y):0.00}, deck={deck:0.00})");
+                checkedOnSidewalk++;
+            }
+        }
+
+        Assert.True(checkedOnSidewalk >= 3, $"expected pedestrians standing on sidewalks, checked {checkedOnSidewalk}");
+    }
 }

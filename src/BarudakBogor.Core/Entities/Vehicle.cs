@@ -61,6 +61,36 @@ public sealed record VehicleSpec(
 
     /// <summary>True for carts the player pushes on foot rather than sits in.</summary>
     public bool IsCart => Kind is VehicleKind.GerobakCilok or VehicleKind.GerobakBandrek;
+
+    /// <summary>Half of the body width in metres (side-to-side OBB collision extent matching the 3D model).</summary>
+    public float HalfWidth => Kind switch
+    {
+        VehicleKind.Truk => 1f,
+        VehicleKind.MobilKeluarga or VehicleKind.Sedan => 0.9f,
+        VehicleKind.Angkot or VehicleKind.TahuBulat or VehicleKind.Bakso => 0.84f,
+        VehicleKind.Delman => 0.8f,
+        VehicleKind.Bemo or VehicleKind.Bajaj => 0.7f,
+        VehicleKind.Becak => 0.52f,
+        VehicleKind.GerobakCilok or VehicleKind.GerobakBandrek => 0.48f,
+        VehicleKind.Motor => 0.38f,
+        _ => Radius * 0.75f,
+    };
+
+    /// <summary>Half of the full bumper-to-bumper body length in metres (front-to-back OBB extent matching the 3D model).</summary>
+    public float HalfLength => Kind switch
+    {
+        VehicleKind.Truk => 2.66f,
+        VehicleKind.Delman => 2.32f,
+        VehicleKind.MobilKeluarga => 2.3f,
+        VehicleKind.Sedan => 2.22f,
+        VehicleKind.TahuBulat or VehicleKind.Bakso => 2.12f,
+        VehicleKind.Angkot => 2.05f,
+        VehicleKind.Bemo => 1.48f,
+        VehicleKind.Bajaj => 1.36f,
+        VehicleKind.Becak => 1.24f,
+        VehicleKind.Motor => 0.98f,
+        _ => Length * 0.52f,
+    };
 }
 
 /// <summary>Driver input for one step, already mapped from keys or AI.</summary>
@@ -145,6 +175,17 @@ public sealed class Vehicle(int id, VehicleKind kind)
     public Vector2 Forward => MathUtil.Forward(Yaw);
 
     public Vector2 Ground => new(Position.X, Position.Z);
+
+    /// <summary>Shortest horizontal distance from <paramref name="point"/> to this vehicle's oriented body footprint (0 when inside).</summary>
+    public float DistanceToBody(Vector2 point)
+    {
+        Vector2 offset = point - Ground;
+        Vector2 fwd = Forward;
+        Vector2 left = MathUtil.Left(fwd);
+        float dx = MathF.Max(0f, MathF.Abs(Vector2.Dot(offset, fwd)) - Spec.HalfLength);
+        float dz = MathF.Max(0f, MathF.Abs(Vector2.Dot(offset, left)) - Spec.HalfWidth);
+        return MathF.Sqrt((dx * dx) + (dz * dz));
+    }
 
     /// <summary>Places the vehicle on the ground at a point, at rest.</summary>
     public void Place(WorldMap map, Vector2 position, float yaw)

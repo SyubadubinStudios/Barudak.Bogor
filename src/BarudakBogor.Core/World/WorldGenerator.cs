@@ -262,6 +262,9 @@ internal static class WorldGenerator
             map.AddBuilding(landmark with { BaseY = FoundationHeight(map, landmark) });
         }
 
+        // Now that roads, bridges, and buildings are final, compute conflict-free raised sidewalks
+        // so rendering and ground-height queries agree everywhere.
+        map.Roads.BuildSidewalks(map);
         PlaceStreetFurniture(map, grids);
         return map;
     }

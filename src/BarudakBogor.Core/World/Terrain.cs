@@ -297,7 +297,7 @@ public sealed class Terrain
 
     /// <summary>
     /// Height in metres of what one stands on at a world position: the earth, a bridge deck or
-    /// platform over it, or the surface of a road that is built up across a slope.
+    /// platform over it, or the surface of a road / raised sidewalk.
     /// </summary>
     public float HeightAt(float x, float z)
     {
@@ -305,8 +305,18 @@ public sealed class Terrain
         return _roads is null ? solid : MathF.Max(solid, _roads.SurfaceAt(x, z));
     }
 
+    /// <summary>Height of earth, bridge decks, or road carriageway only (excluding raised sidewalks).</summary>
+    public float CarriagewayHeightAt(float x, float z)
+    {
+        float solid = SolidAt(x, z);
+        return _roads is null ? solid : MathF.Max(solid, _roads.CarriagewaySurfaceAt(x, z));
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public float CarriagewayHeightAt(Vector2 p) => CarriagewayHeightAt(p.X, p.Y);
+
     /// <summary>The earth, or a bridge deck or platform over it: everything but the road surface.</summary>
-    internal float SolidAt(float x, float z)
+    public float SolidAt(float x, float z)
     {
         float ground = GroundAt(x, z);
         if (x >= _deckMin.X && x <= _deckMax.X && z >= _deckMin.Y && z <= _deckMax.Y)

@@ -209,4 +209,58 @@ public sealed class RealBogorTests(WorldFixture fixture)
             Assert.True(_map.Props.Any(p => p.Model == model), $"landmark model '{model}' was not placed");
         }
     }
+
+    [Fact]
+    public void SidewalksStayOffOtherRoadsAndSupportWalkersFlush()
+    {
+        int sidewalks = 0;
+        foreach (RoadEdge edge in _map.Roads.Edges)
+        {
+            int halfCount = (edge.Points.Length - 1) * 2;
+            float half = edge.Width * 0.5f;
+            for (int k = 0; k < halfCount; k++)
+            {
+                (Vector2 a, Vector2 ta) = edge.Section(k);
+                (Vector2 b, Vector2 tb) = edge.Section(k + 1);
+                Vector2 leftA = BarudakBogor.Numerics.MathUtil.Left(ta);
+                Vector2 leftB = BarudakBogor.Numerics.MathUtil.Left(tb);
+                float expectedDeck = ((edge.ProfileAt(k) + edge.ProfileAt(k + 1)) * 0.5f) + RoadNetwork.SidewalkDeckLift;
+
+                foreach (float side in (ReadOnlySpan<float>)[1f, -1f])
+                {
+                    if (!edge.HasSidewalk(k, side))
+                    {
+                        continue;
+                    }
+
+                    sidewalks++;
+                    Vector2 midA = a + (leftA * side * (half + (RoadNetwork.SidewalkWidth * 0.5f)));
+                    Vector2 midB = b + (leftB * side * (half + (RoadNetwork.SidewalkWidth * 0.5f)));
+                    Vector2 center = (midA + midB) * 0.5f;
+
+                    // Nobody walking on a raised sidewalk may sink below its visible top paving.
+                    float feet = _map.Terrain.HeightAt(center);
+                    if (feet < expectedDeck - 0.03f)
+                    {
+                        Vector2 inA = a + (leftA * side * (half - 0.04f));
+                        Vector2 outA = a + (leftA * side * (half + RoadNetwork.SidewalkWidth + 0.14f));
+                        Vector2 inB = b + (leftB * side * (half - 0.04f));
+                        Vector2 outB = b + (leftB * side * (half + RoadNetwork.SidewalkWidth + 0.14f));
+                        int seg = k / 2;
+                        Vector2 segMid = (edge.Points[seg] + edge.Points[seg + 1]) * 0.5f;
+                        BarudakBogor.Numerics.MathUtil.ClosestOnSegment(edge.Points[seg], edge.Points[seg + 1], center, out Vector2 cl);
+                        float dSeg = Vector2.Distance(center, cl);
+                        Assert.Fail($"edge={edge.Id} k={k} seg={seg} side={side} center={center} segMid={segMid} dSeg={dSeg:0.00} feet={feet:0.00} surf={_map.Roads.SurfaceAt(center.X, center.Y):0.00} deck={expectedDeck:0.00} inA={inA} outA={outA} outB={outB} inB={inB} ta={ta} tb={tb}");
+                    }
+
+                    // No sidewalk may overlap another road's carriageway.
+                    RoadHit? other = _map.Roads.Nearest(center, 20f, e => e.Id != edge.Id);
+                    Assert.True(other is null || Vector2.Distance(center, other.Value.Point) >= (other.Value.Edge.Width * 0.5f) + 0.5f,
+                        $"sidewalk on edge {edge.Id} overlaps carriageway of edge {other?.Edge.Id} at {center.X:0},{center.Y:0}");
+                }
+            }
+        }
+
+        Assert.True(sidewalks > 500, $"expected urban sidewalks across Bogor, found {sidewalks}");
+    }
 }

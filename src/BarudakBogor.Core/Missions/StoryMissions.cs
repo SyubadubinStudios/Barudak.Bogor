@@ -47,9 +47,10 @@ internal sealed class Pursuer(GameSession session, Vehicle vehicle, bool interce
         bool overtaking = interceptor && lead < 7f;
         if (interceptor)
         {
+            float flank = lead < 4.5f ? 3.2f : 1.3f;
             target = gap > 28f
                 ? quarry + (heading * MathF.Min(player.Speed * 3.5f, 90f))
-                : quarry + (heading * 8f) + (MathUtil.Left(heading) * 1.5f);
+                : quarry + (heading * 9f) + (MathUtil.Left(heading) * flank);
         }
 
         // Rubber band: always a little slower than a well driven angkot, never left far behind.
@@ -74,11 +75,14 @@ internal sealed class Pursuer(GameSession session, Vehicle vehicle, bool interce
             _edge = null;
             Vector2 toTarget = target - position;
             Vector2 direction = toTarget.LengthSquared() > 0.04f ? Vector2.Normalize(toTarget) : Vehicle.Forward;
-            // Keep off the quarry's flank while overtaking instead of ramming through it.
+            // Keep off the quarry's full OBB flank while overtaking instead of ramming through its bumper.
             Vector2 away = position - quarry;
-            if (interceptor && away.LengthSquared() is > 0.01f and < 16f)
+            if (interceptor && away.LengthSquared() is > 0.01f and < 36f)
             {
-                direction = Vector2.Normalize(direction + (Vector2.Normalize(away) * 0.8f));
+                Vector2 push = away.LengthSquared() < 25f
+                    ? (MathUtil.Left(heading) * 0.85f) + (Vector2.Normalize(away) * 0.45f)
+                    : Vector2.Normalize(away) * 0.65f;
+                direction = Vector2.Normalize(direction + push);
             }
 
             float yaw = MathUtil.TurnToward(Vehicle.Yaw, MathUtil.YawOf(direction), 2.4f * dt);
