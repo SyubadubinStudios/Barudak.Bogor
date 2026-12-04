@@ -664,41 +664,50 @@ def quadruped(A, c, oy=0.0, head_in_body=False, prefix=""):
     col = c["col"]
     B = A.get("body") if any(p.name == "body" for p in A.parts) else A.part("body")
     zc = Hs - D / 2
-    B.barrel(col, (0, oy, zc), (W, L, D))
-    # legs
+    B.barrel(col, (0, oy, zc), (W, L, D), segs=10)
+    # Sculpted shoulder & rump haunches for organic quadruped silhouette
+    for sy in (-1, 1):
+        B.sphere(col, (0, oy + sy * L * 0.28, zc - D * 0.08), W * 0.48, segs=8, rings=5, scale=(1.04, 0.92, 0.95))
+    # legs (two-segment tapered thigh + cannon bone + rounded joint + hoof)
     lr = c["leg"]
     legs = {}
     for nm, sx, sy in (("fl", 1, -1), ("fr", -1, -1), ("rl", 1, 1), ("rr", -1, 1)):
-        x = sx * (W / 2 - lr * 1.1)
+        x = sx * (W / 2 - lr * 1.05)
         y = oy + sy * L * c.get("leg_y", 0.3)
-        top = (x, y, Hs - D * 0.55)
+        top_z = Hs - D * 0.52
+        mid_z = top_z * 0.48
+        top = (x, y, top_z)
         P = A.part(prefix + "leg_" + nm, pivot=top)
         hoof_h = c.get("hoof_h", lr * 1.2)
-        P.limb(c.get("leg_col", col), top, (x, y, hoof_h), lr, lr * 0.6, segs=5)
-        P.limb(c.get("hoof", "hoof"), (x, y, hoof_h), (x, y - lr * 0.2, 0), lr * 0.65, lr * 0.8, segs=5)
+        knee_y = y + (lr * 0.25 if sy > 0 else -lr * 0.12)
+        P.sphere(c.get("leg_col", col), top, lr * 1.02, segs=6, rings=4)
+        P.limb(c.get("leg_col", col), top, (x, knee_y, mid_z), lr * 1.02, lr * 0.72, segs=6)
+        P.sphere(c.get("leg_col", col), (x, knee_y, mid_z), lr * 0.72, segs=6, rings=4)
+        P.limb(c.get("leg_col", col), (x, knee_y, mid_z), (x, y, hoof_h), lr * 0.68, lr * 0.56, segs=6)
+        P.limb(c.get("hoof", "hoof"), (x, y, hoof_h), (x, y - lr * 0.22, 0), lr * 0.64, lr * 0.82, segs=6)
         legs[nm] = P
     # neck + head
     a = math.radians(c["neck_ang"])
     n0 = Vector((0, oy - L * 0.36, Hs - D * 0.35))
     n1 = n0 + Vector((0, -math.cos(a), math.sin(a))) * c["neck"]
     nr = c.get("neck_r", D * 0.28)
-    B.limb(col, n0 + Vector((0, 0.3 * math.cos(a), -0.3 * math.sin(a))) * nr, n1, nr, nr * 0.75, segs=6)
+    B.limb(col, n0 + Vector((0, 0.3 * math.cos(a), -0.3 * math.sin(a))) * nr, n1, nr, nr * 0.75, segs=8)
     H = B if head_in_body else A.part("head", pivot=tuple(n1))
     hw, hh, hl = c["head"]
     p = math.radians(c.get("pitch", 20))
     fwd = Vector((0, -math.cos(p), -math.sin(p)))
     upv = Vector((0, -math.sin(p), math.cos(p)))
     hc = n1 + fwd * hl * 0.3 + upv * hh * 0.1
+    H.sphere(c.get("head_col", col), tuple(n1 + fwd * hl * 0.12 + upv * hh * 0.08), hw * 0.54, segs=8, rings=5, scale=(1.0, 1.15, 0.96))
     H.tbox(c.get("head_col", col), tuple(hc), (hw, hh, hl), top=c.get("snout", (0.6, 0.6)),
            rot=(90 + math.degrees(p), 0, 0))
     tip = hc + fwd * hl * 0.5
     sn = c.get("snout", (0.6, 0.6))
-    H.box(c.get("nose", "nose"), tuple(tip + upv * hh * sn[1] * 0.2), (hw * sn[0] * 0.4, hl * 0.05, hh * sn[1] * 0.3),
+    H.box(c.get("nose", "nose"), tuple(tip + upv * hh * sn[1] * 0.2), (hw * sn[0] * 0.4, hl * 0.06, hh * sn[1] * 0.32),
           rot=(math.degrees(p), 0, 0))
     eye = c.get("eye", hw * 0.12)
     for sx in (-1, 1):
-        H.box("eye", tuple(hc + Vector((sx * hw * 0.42, 0, 0)) + upv * hh * 0.18 + fwd * hl * 0.02),
-              (eye * 0.6, eye, eye))
+        H.sphere("eye", tuple(hc + Vector((sx * hw * 0.43, 0, 0)) + upv * hh * 0.18 + fwd * hl * 0.02), eye * 0.62, segs=6, rings=4)
     # tail
     T = None
     rump = Vector((0, oy + L * 0.46, Hs - D * 0.3))
@@ -707,6 +716,6 @@ def quadruped(A, c, oy=0.0, head_in_body=False, prefix=""):
         ta = math.radians(ta)
         T = B if (head_in_body or c.get("tail_in_body")) else A.part("tail", pivot=tuple(rump))
         T.limb(c.get("tail_col", col), tuple(rump), tuple(rump + Vector((0, math.cos(ta), math.sin(ta))) * tl),
-               tr, tr * 0.5, segs=5)
+               tr, tr * 0.48, segs=6)
     return dict(body=B, head=H, legs=legs, tail=T, neck_top=n1, head_c=hc, fwd=fwd, up=upv,
                 rump=rump, zc=zc, hw=hw, hh=hh, hl=hl)

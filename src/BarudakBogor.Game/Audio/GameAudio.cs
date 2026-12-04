@@ -61,7 +61,7 @@ public sealed class GameAudio : IDisposable
             _motor = _engine.Play(motor, SoundOptions.Flat(0f, loop: true));
             _musicDay = _engine.Play(_engine.CreateClip(Audio.Music.Day(), 1, Audio.Music.Rate), SoundOptions.Flat(0f, loop: true));
             _musicNight = _engine.Play(_engine.CreateClip(Audio.Music.Night(), 1, Audio.Music.Rate), SoundOptions.Flat(0f, loop: true));
-            _radio = _engine.Play(_engine.CreateClip(Audio.Music.Dangdut(), 1, Audio.Music.Rate), SoundOptions.Flat(0f, loop: true));
+            _radio = _engine.Play(_engine.CreateClip(Audio.Music.PopSundaRadio(), 1, Audio.Music.Rate), SoundOptions.Flat(0f, loop: true));
             Apply();
         }
         catch (Exception exception) when (exception is ThreeNetException or DllNotFoundException or EntryPointNotFoundException)
@@ -113,11 +113,11 @@ public sealed class GameAudio : IDisposable
             return;
         }
 
-        // The bright piece plays by day in fair weather; night and rain bring the slow gamelan.
+        // Pop Sunda ala Doel Sumbang plays by day; night and rain bring the acoustic Pop Sunda ballad.
         // Both always run, so changing over is just a slow cross-fade.
         bool calm = !playing || session.Clock.IsNight || session.Weather.Rain > 0.35f;
         float level = Music ? (session.Activity is null ? 0.5f : 0.22f) : 0f;
-        // In an angkot the driver's radio takes over: dangdut, a little too loud.
+        // In an angkot the driver's radio plays upbeat Pop Sunda joged.
         bool radio = playing && Music && session.Player.Vehicle is { Spec.Kind: VehicleKind.Angkot } && session.Activity is null;
         _radioGain += ((radio ? 0.5f : 0f) - _radioGain) * 0.03f;
         float radioGain = _radioGain;
@@ -185,14 +185,18 @@ public sealed class GameAudio : IDisposable
         }
     }
 
-    /// <summary>A rising pelog-flavoured phrase, a small nod to Sundanese gamelan.</summary>
+    /// <summary>A bright Pop Sunda suling &amp; acoustic flourish for mission clear.</summary>
     private static float Fanfare(float t)
     {
-        ReadOnlySpan<float> notes = [392f, 415f, 523f, 587f, 784f];
-        int index = Math.Min((int)(t / 0.18f), notes.Length - 1);
-        float local = t - (index * 0.18f);
-        float tone = MathF.Sin(t * MathUtil.Tau * notes[index]) + (0.4f * MathF.Sin(t * MathUtil.Tau * notes[index] * 2.76f));
-        return tone * 0.2f * MathF.Exp(-local * (index == notes.Length - 1 ? 3f : 7f));
+        // D minor -> F major Sunda-Pop cadence: D5 - F5 - G5 - A5 - D6
+        ReadOnlySpan<float> notes = [587.33f, 698.46f, 783.99f, 880f, 1_174.66f];
+        int index = Math.Min((int)(t / 0.16f), notes.Length - 1);
+        float local = t - (index * 0.16f);
+        float vib = 1f + (0.006f * MathF.Sin(local * MathUtil.Tau * 6f));
+        float f = notes[index] * vib;
+        float suling = MathF.Sin(t * MathUtil.Tau * f) + (0.3f * MathF.Sin(t * MathUtil.Tau * f * 2f));
+        float chord = (MathF.Sin(t * MathUtil.Tau * 293.66f) + MathF.Sin(t * MathUtil.Tau * 349.23f) + MathF.Sin(t * MathUtil.Tau * 440f)) * 0.25f * MathF.Exp(-t * 2.2f);
+        return ((suling * MathF.Exp(-local * (index == notes.Length - 1 ? 2.4f : 6.5f))) + chord) * 0.22f;
     }
 
     private AudioClip Clip(float seconds, Func<float, float> wave)

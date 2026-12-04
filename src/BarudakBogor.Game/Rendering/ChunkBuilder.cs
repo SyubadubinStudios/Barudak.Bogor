@@ -623,12 +623,14 @@ public static class ChunkBuilder
             BuildingStyle.Kampus => 3.8f,
             BuildingStyle.Villa => 3.3f,
             BuildingStyle.Mall => 6f,
+            BuildingStyle.Pecinan => 3.5f,
+            BuildingStyle.Kolonial => 4.2f,
             _ => 3.6f,
         };
         int floors = Math.Max(1, (int)MathF.Round(b.Height / floorHeight));
         float top = b.BaseY + (floors * floorHeight);
-        bool terraced = b.Style is BuildingStyle.Ruko or BuildingStyle.Kios or BuildingStyle.Kampung;
-        bool gable = b.Style is BuildingStyle.Rumah or BuildingStyle.Kampung or BuildingStyle.Villa;
+        bool terraced = b.Style is BuildingStyle.Ruko or BuildingStyle.Kios or BuildingStyle.Kampung or BuildingStyle.Pecinan;
+        bool gable = b.Style is BuildingStyle.Rumah or BuildingStyle.Kampung or BuildingStyle.Villa or BuildingStyle.Pecinan or BuildingStyle.Kolonial;
 
         Vector3 aw = new(b.AxisWidth.X, 0f, b.AxisWidth.Y);
         Vector3 ad = new(b.AxisDepth.X, 0f, b.AxisDepth.Y);
@@ -643,16 +645,19 @@ public static class ChunkBuilder
         Wall(mesh, c2, c1, aw, b.BaseY, floors, floorHeight, b.HalfDepth * 2f, tiles, b.Seed + 2u, windows: detail && !terraced, groundFloor: false);
         Wall(mesh, c0, c3, -aw, b.BaseY, floors, floorHeight, b.HalfDepth * 2f, tiles, b.Seed + 3u, windows: detail && !terraced, groundFloor: false);
 
-        // 3D projecting shopfront canopy / awning on detailed Bogor shophouses & kiosks.
-        if (detail && b.Style is BuildingStyle.Ruko or BuildingStyle.Kios)
+        // 3D projecting shopfront canopy / awning on detailed Bogor shophouses, Pecinan & kiosks.
+        if (detail && b.Style is BuildingStyle.Ruko or BuildingStyle.Kios or BuildingStyle.Pecinan)
         {
             float awningY = b.BaseY + floorHeight - 0.12f;
-            float proj = b.Style == BuildingStyle.Kios ? 1.1f : 1.35f;
+            float proj = b.Style == BuildingStyle.Kios ? 1.1f : b.Style == BuildingStyle.Pecinan ? 1.55f : 1.35f;
             Vector3 a0 = c1 + (Vector3.UnitY * awningY);
             Vector3 a1 = c0 + (Vector3.UnitY * awningY);
             Vector3 a2 = a1 - (ad * proj) - (Vector3.UnitY * 0.36f);
             Vector3 a3 = a0 - (ad * proj) - (Vector3.UnitY * 0.36f);
-            (Vector2 av0, Vector2 av1) = WorldTextures.TileUv(b.Seed % 2 == 0 ? WorldTextures.AwningStripe : WorldTextures.RoofZinc);
+            int awningTile = b.Style == BuildingStyle.Pecinan
+                ? WorldTextures.AwningRedGold
+                : (b.Seed % 2 == 0 ? WorldTextures.AwningStripe : WorldTextures.RoofZinc);
+            (Vector2 av0, Vector2 av1) = WorldTextures.TileUv(awningTile);
             Vector3 awningN = Vector3.Normalize(Vector3.Cross(a1 - a0, a3 - a0));
             mesh.Quad(a0, a1, a2, a3, awningN, new Vector2(av0.X, av1.Y), av1, new Vector2(av1.X, av0.Y), av0);
             mesh.Quad(a3, a2, a1, a0, -awningN, new Vector2(av0.X, av1.Y), av1, new Vector2(av1.X, av0.Y), av0);
@@ -695,8 +700,8 @@ public static class ChunkBuilder
         }
 
         // Pitched roof with eaves; the ridge runs along the facade.
-        const float eave = 0.55f;
-        float rise = MathF.Min(b.HalfDepth * 0.62f, 2.6f);
+        float eave = b.Style == BuildingStyle.Kolonial ? 0.95f : 0.55f;
+        float rise = MathF.Min(b.HalfDepth * (b.Style == BuildingStyle.Kolonial ? 0.78f : 0.62f), b.Style == BuildingStyle.Kolonial ? 3.8f : 2.6f);
         int tile = b.Style == BuildingStyle.Villa ? WorldTextures.RoofDark
             : b.Style == BuildingStyle.Kampung && b.Seed % 3 == 0 ? WorldTextures.RoofZinc : WorldTextures.RoofTerracotta;
         (Vector2 r0, Vector2 r1) = WorldTextures.TileUv(tile);

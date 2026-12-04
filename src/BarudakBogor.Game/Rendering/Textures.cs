@@ -12,25 +12,28 @@ namespace BarudakBogor.Game.Rendering;
 /// </summary>
 public sealed class WorldTextures
 {
-    public const int AtlasTiles = 8;
+    public const int AtlasCols = 16;
+    public const int AtlasRows = 8;
     private const int Tile = 128;
-    private const int AtlasSize = AtlasTiles * Tile;
+    private const int AtlasWidth = AtlasCols * Tile;
+    private const int AtlasHeight = AtlasRows * Tile;
 
     /// <summary>Tiles per facade variant: lit window, dark window, plain wall, ground floor.</summary>
     public const int TilesPerVariant = 4;
 
-    public const int RoofTerracotta = 56;
-    public const int RoofConcrete = 57;
-    public const int RoofZinc = 58;
-    public const int RoofDark = 59;
-    public const int PlasterWhite = 60;
-    public const int Copper = 61;
-    public const int AwningStripe = 62;
-    public const int TankBlue = 63;
+    public const int RoofTerracotta = 72;
+    public const int RoofConcrete = 73;
+    public const int RoofZinc = 74;
+    public const int RoofDark = 75;
+    public const int PlasterWhite = 76;
+    public const int Copper = 77;
+    public const int AwningStripe = 78;
+    public const int TankBlue = 79;
+    public const int AwningRedGold = 80;
 
     private readonly record struct Variant(int Wall, int Trim, int Glass, int Kind);
 
-    // Kind: 0 shophouse, 1 house, 2 kiosk, 3 glass office, 4 kampung, 5 campus, 6 villa, 7 mall.
+    // Kind: 0 shophouse, 1 house, 2 kiosk, 3 glass office, 4 kampung, 5 campus, 6 villa, 7 mall, 8 pecinan, 9 kolonial.
     private static readonly Variant[] Variants =
     [
         new(0xE9DFC4, 0x9B4A2E, 0x2B4A5C, 0), new(0xBFD6DE, 0x35607A, 0x26404F, 0),
@@ -42,6 +45,8 @@ public sealed class WorldTextures
         new(0xEFEAD9, 0xA2452F, 0x2E4A58, 5),
         new(0xD8D2C2, 0x4A3526, 0x1E2A30, 6),
         new(0xD9C7A3, 0xB5503A, 0x355869, 7),
+        new(0xE6B87A, 0xA42820, 0x2A3238, 8), new(0xEFE1C4, 0xB02C22, 0x2A3238, 8),
+        new(0xF4F2EC, 0x1F6B43, 0x263E4A, 9), new(0xEFECE2, 0x1B5738, 0x243A46, 9),
     ];
 
     private Shader? _ground;
@@ -67,8 +72,8 @@ public sealed class WorldTextures
 
     public WorldTextures(Scene scene)
     {
-        byte[] color = new byte[AtlasSize * AtlasSize * 4];
-        byte[] glow = new byte[AtlasSize * AtlasSize * 4];
+        byte[] color = new byte[AtlasWidth * AtlasHeight * 4];
+        byte[] glow = new byte[AtlasWidth * AtlasHeight * 4];
         for (int i = 3; i < glow.Length; i += 4)
         {
             glow[i] = 255;
@@ -88,12 +93,13 @@ public sealed class WorldTextures
         PaintRoof(color, RoofDark, 0x3C312C, 0x29211D, ridges: 12, courses: 16);
         PaintRoof(color, PlasterWhite, 0xF4F1E8, 0xE2DDD0, ridges: 0, courses: 0);
         PaintRoof(color, Copper, 0x5CA088, 0x3B7D6A, ridges: 6, courses: 0);
-        PaintAwning(color, AwningStripe);
+        PaintAwning(color, AwningStripe, 0x227A48, 0xEFECE2);
         PaintRoof(color, TankBlue, 0x2665A8, 0x1C4E86, ridges: 0, courses: 16);
+        PaintAwning(color, AwningRedGold, 0xA8241C, 0xE6B94A);
 
-        Texture atlas = scene.CreateTexture(AtlasSize, AtlasSize, color);
+        Texture atlas = scene.CreateTexture(AtlasWidth, AtlasHeight, color);
         atlas.SetSampler(WrapMode.ClampToEdge, WrapMode.ClampToEdge, true, true, 8);
-        Texture glowAtlas = scene.CreateTexture(AtlasSize, AtlasSize, glow);
+        Texture glowAtlas = scene.CreateTexture(AtlasWidth, AtlasHeight, glow);
         glowAtlas.SetSampler(WrapMode.ClampToEdge, WrapMode.ClampToEdge, true, true, 1);
         Buildings = scene.CreateMaterial(MaterialOptions.Pbr(Vector4.One, 0f, 0.88f) with
         {
@@ -177,16 +183,20 @@ public sealed class WorldTextures
         BuildingStyle.Kampung => (9, 2),
         BuildingStyle.Kampus => (11, 1),
         BuildingStyle.Villa => (12, 1),
+        BuildingStyle.Pecinan => (14, 2),
+        BuildingStyle.Kolonial => (16, 2),
         _ => (13, 1),
     };
 
     /// <summary>UV rectangle of an atlas tile, inset so neighbouring tiles never bleed in.</summary>
     public static (Vector2 Min, Vector2 Max) TileUv(int tile)
     {
-        const float inset = 2.5f / AtlasSize;
-        float size = 1f / AtlasTiles;
-        Vector2 origin = new((tile % AtlasTiles) * size, (tile / AtlasTiles) * size);
-        return (origin + new Vector2(inset), origin + new Vector2(size - inset));
+        const float insetU = 2.5f / AtlasWidth;
+        const float insetV = 2.5f / AtlasHeight;
+        float sizeU = 1f / AtlasCols;
+        float sizeV = 1f / AtlasRows;
+        Vector2 origin = new((tile % AtlasCols) * sizeU, (tile / AtlasCols) * sizeV);
+        return (origin + new Vector2(insetU, insetV), origin + new Vector2(sizeU - insetU, sizeV - insetV));
     }
 
     /// <summary>Wet roads are smoother; night and blackouts decide how many windows glow.</summary>
@@ -356,23 +366,23 @@ public sealed class WorldTextures
                 float moss = Noise.Value(x / 18f, y / 18f, (uint)(tile + 5)) > 0.72f ? 0.14f : 0f;
                 Vector3 c = Vector3.Lerp(a, b, MathUtil.Saturate((t * 0.65f) + course + (Hash.Unit(x, y, 9u) * 0.22f)));
                 c = Vector3.Lerp(c, new Vector3(0.22f, 0.3f, 0.18f), moss);
-                Put(atlas, AtlasSize, ox + x, oy + y, c);
+                Put(atlas, AtlasWidth, ox + x, oy + y, c);
             }
         }
     }
 
-    private static void PaintAwning(byte[] atlas, int tile)
+    private static void PaintAwning(byte[] atlas, int tile, int primaryHex, int secondaryHex)
     {
         (int ox, int oy) = Origin(tile);
-        Vector3 green = Rgb(0x227A48);
-        Vector3 cream = Rgb(0xEFECE2);
+        Vector3 primary = Rgb(primaryHex);
+        Vector3 secondary = Rgb(secondaryHex);
         for (int y = 0; y < Tile; y++)
         {
             for (int x = 0; x < Tile; x++)
             {
                 bool stripe = (x / 16) % 2 == 0;
                 float shade = 0.88f + (Hash.Unit(x, y, 47u) * 0.08f) - ((y / (float)Tile) * 0.14f);
-                Put(atlas, AtlasSize, ox + x, oy + y, (stripe ? green : cream) * shade);
+                Put(atlas, AtlasWidth, ox + x, oy + y, (stripe ? primary : secondary) * shade);
             }
         }
     }
@@ -395,8 +405,13 @@ public sealed class WorldTextures
             7 => (12, 42, 116, 82),
             5 => (18, 26, 110, 94),
             4 => (38, 38, 90, 88),
+            8 => (24, 24, 104, 96),
+            9 => (26, 18, 102, 102),
             _ => (30, 26, 98, 92),
         };
+
+        Vector3 gold = new(0.92f, 0.74f, 0.25f);
+        Vector3 teak = new(0.32f, 0.17f, 0.09f);
 
         for (int y = 0; y < Tile; y++)
         {
@@ -414,6 +429,16 @@ public sealed class WorldTextures
                 {
                     c = Vector3.Lerp(c, trim, 0.45f) * (y < 2 ? 0.84f : 1.04f);
                 }
+                else if (y < 8 && variant.Kind == 8)
+                {
+                    // Suryakencana Pecinan vermilion-and-gold decorative cornice.
+                    c = y is 5 or 6 ? gold * 0.92f : trim * (y < 2 ? 0.82f : 0.98f);
+                }
+                else if (y < 8 && variant.Kind == 9)
+                {
+                    // Indische colonial white moulded cornice with shadow reveal.
+                    c = y < 5 ? wall * 1.04f : wall * 0.78f;
+                }
 
                 if (variant.Kind == 5 && y > 108)
                 {
@@ -425,8 +450,64 @@ public sealed class WorldTextures
                     bool outerFrame = x - x0 < 4 || x1 - x <= 4 || y - y0 < 4 || y1 - y <= 4;
                     bool mullion = Math.Abs(x - ((x0 + x1) / 2)) < 2
                         || (variant.Kind == 3 && (Math.Abs(x - (x0 + ((x1 - x0) / 4))) < 2 || Math.Abs(x - (x0 + ((x1 - x0) * 3 / 4))) < 2))
-                        || (variant.Kind != 3 && Math.Abs(y - ((y0 + y1) / 2)) < 2);
-                    if (outerFrame || mullion)
+                        || (variant.Kind is not (3 or 8 or 9) && Math.Abs(y - ((y0 + y1) / 2)) < 2);
+
+                    if (variant.Kind == 8)
+                    {
+                        // Pecinan timber-shuttered upper windows (krepyak kayu) flanking central glass panes.
+                        bool shutter = (x < x0 + 16 || x >= x1 - 16) && !outerFrame;
+                        if (outerFrame)
+                        {
+                            c = trim * 0.92f;
+                        }
+                        else if (shutter)
+                        {
+                            bool slat = y % 5 < 2;
+                            c = teak * (slat ? 0.72f : 1.08f);
+                        }
+                        else if (mullion || Math.Abs(y - (y0 + 22)) < 2)
+                        {
+                            c = teak * 0.95f;
+                        }
+                        else
+                        {
+                            float sky = 1f - ((y - y0) / (float)(y1 - y0));
+                            c = glass * (0.65f + (sky * 0.58f));
+                            if (lit)
+                            {
+                                emit = new Vector3(1f, 0.68f, 0.34f) * (0.62f + (0.38f * Hash.Unit(x / 16, y / 16, seed)));
+                            }
+                        }
+                    }
+                    else if (variant.Kind == 9)
+                    {
+                        // Taman Kencana Indische colonial window: green louvered shutters (krepyak hijau) + fanlight transom.
+                        bool transom = y < y0 + 20;
+                        bool shutter = !transom && (x < x0 + 15 || x >= x1 - 15) && !outerFrame;
+                        if (outerFrame || Math.Abs(y - (y0 + 20)) < 2)
+                        {
+                            c = wall * 0.96f;
+                        }
+                        else if (shutter)
+                        {
+                            bool slat = y % 5 < 2;
+                            c = trim * (slat ? 0.74f : 1.05f);
+                        }
+                        else if (mullion)
+                        {
+                            c = trim * 0.92f;
+                        }
+                        else
+                        {
+                            float sky = 1f - ((y - y0) / (float)(y1 - y0));
+                            c = glass * (0.72f + (sky * 0.56f));
+                            if (lit)
+                            {
+                                emit = lamp * (transom ? 0.55f : 0.85f);
+                            }
+                        }
+                    }
+                    else if (outerFrame || mullion)
                     {
                         c = trim * (outerFrame ? 0.88f : 0.96f);
                     }
@@ -442,10 +523,10 @@ public sealed class WorldTextures
                         }
                     }
                 }
-                else if (window && variant.Kind is 0 or 1 or 6 && y >= y1 && y < y1 + 6 && x >= x0 - 4 && x < x1 + 4)
+                else if (window && variant.Kind is 0 or 1 or 6 or 8 or 9 && y >= y1 && y < y1 + 6 && x >= x0 - 4 && x < x1 + 4)
                 {
                     // Projecting window sill with drop shadow underneath.
-                    c = y < y1 + 4 ? trim * 1.05f : wall * 0.65f;
+                    c = y < y1 + 4 ? (variant.Kind == 9 ? wall * 0.95f : trim * 1.05f) : wall * 0.65f;
                 }
                 else if (window && variant.Kind == 0 && (seed & 1) == 0 && x is >= 102 and < 122 && y is >= 74 and < 94)
                 {
@@ -472,6 +553,67 @@ public sealed class WorldTextures
                                 if (y is >= 34 and < 92)
                                 {
                                     emit = lamp * 0.36f;
+                                }
+                            }
+
+                            break;
+                        case 8:
+                            // Suryakencana heritage shophouse: crimson/gold fascia board, warm lanterns & wooden folding doors.
+                            if (y < 28)
+                            {
+                                bool border = y < 4 || y >= 24 || x < 6 || x >= 122;
+                                bool goldGlyph = !border && y is >= 9 and < 19 && ((x / 8) % 2 == 1);
+                                c = border || goldGlyph ? gold : trim * 0.92f;
+                                if (goldGlyph)
+                                {
+                                    emit = gold * 0.48f;
+                                }
+                            }
+                            else if (x is >= 12 and < 116)
+                            {
+                                bool post = (x - 12) % 26 < 3;
+                                bool transom = y < 48;
+                                if (post || y is >= 46 and < 50)
+                                {
+                                    c = teak * 0.86f;
+                                }
+                                else if (transom)
+                                {
+                                    c = new Vector3(0.85f, 0.22f, 0.16f) * 0.9f;
+                                    emit = new Vector3(1f, 0.56f, 0.24f) * 0.65f;
+                                }
+                                else
+                                {
+                                    bool panel = y % 12 < 2;
+                                    c = teak * (panel ? 0.72f : 1.04f);
+                                    if (y is >= 54 and < 94)
+                                    {
+                                        emit = lamp * 0.38f;
+                                    }
+                                }
+                            }
+
+                            break;
+                        case 9:
+                            // Indische colonial ground floor: riverstone plinth, green double louvered doors & tall window.
+                            if (y > 106)
+                            {
+                                float stone = Hash.Unit(x / 10, y / 8, seed + 5u);
+                                c = new Vector3(0.52f, 0.51f, 0.49f) * (0.82f + (stone * 0.28f));
+                            }
+                            else if (x is >= 18 and < 56 && y > 24)
+                            {
+                                bool frame = x - 18 < 3 || 56 - x <= 3 || y - 24 < 3 || Math.Abs(x - 37) < 2;
+                                bool slat = y % 5 < 2;
+                                c = frame ? wall * 0.94f : trim * (slat ? 0.76f : 1.02f);
+                            }
+                            else if (x is >= 70 and < 112 && y is >= 28 and < 90)
+                            {
+                                bool frame = x - 70 < 3 || 112 - x <= 3 || y - 28 < 3 || 90 - y <= 3 || Math.Abs(x - 91) < 2;
+                                c = frame ? trim * 0.92f : glass * 1.02f;
+                                if (!frame)
+                                {
+                                    emit = lamp * 0.52f;
                                 }
                             }
 
@@ -517,13 +659,13 @@ public sealed class WorldTextures
                     c = Vector3.Lerp(c, new Vector3(0.24f, 0.28f, 0.2f), foot * 0.16f);
                 }
 
-                Put(atlas, AtlasSize, ox + x, oy + y, c);
-                Put(glow, AtlasSize, ox + x, oy + y, emit);
+                Put(atlas, AtlasWidth, ox + x, oy + y, c);
+                Put(glow, AtlasWidth, ox + x, oy + y, emit);
             }
         }
     }
 
-    private static (int X, int Y) Origin(int tile) => ((tile % AtlasTiles) * Tile, (tile / AtlasTiles) * Tile);
+    private static (int X, int Y) Origin(int tile) => ((tile % AtlasCols) * Tile, (tile / AtlasCols) * Tile);
 
     private static Vector3 Rgb(int hex) => new(((hex >> 16) & 255) / 255f, ((hex >> 8) & 255) / 255f, (hex & 255) / 255f);
 

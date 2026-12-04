@@ -422,7 +422,7 @@ public sealed class RhythmGame : Activity
         return new RhythmGame(new("Badminton Kampung", "Kampung Badminton"), 2, [.. beats], 0.22f, 3, 1.4f, onFinished);
     }
 
-    /// <summary>Karaoke: a 40 second dangdut chart on four lanes.</summary>
+    /// <summary>Karaoke: a 40 second Pop Sunda chart on four lanes.</summary>
     public static RhythmGame Karaoke(uint seed, Action<GameSession, RhythmGame> onFinished)
     {
         Rng rng = new(seed);
@@ -440,6 +440,6 @@ public sealed class RhythmGame : Activity
             }
         }
 
-        return new RhythmGame(new("Karaoke Dangdut", "Dangdut Karaoke"), 4, [.. beats], 0.18f, 0, 1.6f, onFinished);
+        return new RhythmGame(new("Karaoke Pop Sunda", "Pop Sunda Karaoke"), 4, [.. beats], 0.18f, 0, 1.6f, onFinished);
     }
 }

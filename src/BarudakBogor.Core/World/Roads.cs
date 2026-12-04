@@ -276,9 +276,12 @@ public sealed class RoadNetwork
                 float centre = terrain.SolidAt(c.X, c.Y);
                 float left = terrain.SolidAt(c.X + side.X, c.Y + side.Y);
                 float right = terrain.SolidAt(c.X - side.X, c.Y - side.Y);
+                float midL = terrain.SolidAt(c.X + (side.X * 0.5f), c.Y + (side.Y * 0.5f));
+                float midR = terrain.SolidAt(c.X - (side.X * 0.5f), c.Y - (side.Y * 0.5f));
                 // The whole cross-section rides on the highest of its three samples so the verge never pokes through.
                 profile[k] = MathF.Max(centre, MathF.Max(left, right));
-                raised[k] = profile[k] - MathF.Min(centre, MathF.Min(left, right)) > 0.02f;
+                float lowest = MathF.Min(centre, MathF.Min(MathF.Min(left, right), MathF.Min(midL, midR)));
+                raised[k] = profile[k] - lowest > 0.02f;
             }
 
             edge.Profile = profile;
@@ -291,14 +294,19 @@ public sealed class RoadNetwork
 
                 (Vector2 a, Vector2 ta) = edge.Section(k);
                 (Vector2 b, Vector2 tb) = edge.Section(k + 1);
-                for (float s = 0f; s <= 1f; s += 0.25f)
+                Vector2 la = MathUtil.Left(ta) * (half + 1f);
+                Vector2 lb = MathUtil.Left(tb) * (half + 1f);
+                Vector2 min = Vector2.Min(Vector2.Min(a + la, a - la), Vector2.Min(b + lb, b - lb));
+                Vector2 max = Vector2.Max(Vector2.Max(a + la, a - la), Vector2.Max(b + lb, b - lb));
+                int x0 = (int)MathF.Floor(min.X / RaisedCell);
+                int x1 = (int)MathF.Floor(max.X / RaisedCell);
+                int z0 = (int)MathF.Floor(min.Y / RaisedCell);
+                int z1 = (int)MathF.Floor(max.Y / RaisedCell);
+                for (int rz = z0; rz <= z1; rz++)
                 {
-                    Vector2 c = Vector2.Lerp(a, b, s);
-                    Vector2 across = MathUtil.Left(Vector2.Lerp(ta, tb, s));
-                    for (float u = -half - 1f; u <= half + 1f; u += 1.5f)
+                    for (int rx = x0; rx <= x1; rx++)
                     {
-                        Vector2 p = c + (across * u);
-                        _raised.Add(((long)(int)MathF.Floor(p.X / RaisedCell) << 32) ^ (uint)(int)MathF.Floor(p.Y / RaisedCell));
+                        _raised.Add(((long)rx << 32) ^ (uint)rz);
                     }
                 }
             }
@@ -352,15 +360,38 @@ public sealed class RoadNetwork
                         (Vector2 to, Vector2 toDirection) = edge.Section(k + 1);
                         float past = Vector2.Dot(p - from, fromDirection);
                         float ahead = Vector2.Dot(to - p, toDirection);
-                        if (past < -0.05f || ahead < -0.05f || past + ahead < 1e-4f)
+                        if (past >= -0.05f && ahead >= -0.05f && past + ahead >= 1e-4f)
                         {
-                            continue;
+                            float t = Math.Clamp(past / (past + ahead), 0f, 1f);
+                            if (Vector2.DistanceSquared(p, Vector2.Lerp(from, to, t)) <= reach * reach)
+                            {
+                                surface = MathF.Max(surface, MathUtil.Lerp(profile[k], profile[k + 1], t));
+                            }
                         }
-
-                        float t = Math.Clamp(past / (past + ahead), 0f, 1f);
-                        if (Vector2.DistanceSquared(p, Vector2.Lerp(from, to, t)) <= reach * reach)
+                        else
                         {
-                            surface = MathF.Max(surface, MathUtil.Lerp(profile[k], profile[k + 1], t));
+                            // On tight bends cross-section planes can intersect on the inside kerb; still
+                            // honour the cross-sections themselves and the span strictly between them.
+                            if (MathF.Abs(past) <= 0.25f && Vector2.DistanceSquared(p, from) <= reach * reach)
+                            {
+                                surface = MathF.Max(surface, profile[k]);
+                            }
+
+                            if (MathF.Abs(ahead) <= 0.25f && Vector2.DistanceSquared(p, to) <= reach * reach)
+                            {
+                                surface = MathF.Max(surface, profile[k + 1]);
+                            }
+
+                            Vector2 seg = to - from;
+                            float segLen2 = seg.LengthSquared();
+                            if (segLen2 > 1e-4f)
+                            {
+                                float u = Vector2.Dot(p - from, seg) / segLen2;
+                                if (u is >= 0f and <= 1f && Vector2.DistanceSquared(p, from + (seg * u)) <= reach * reach)
+                                {
+                                    surface = MathF.Max(surface, MathUtil.Lerp(profile[k], profile[k + 1], u));
+                                }
+                            }
                         }
                     }
                 }

@@ -253,6 +253,7 @@ internal static class WorldGenerator
         PlaceLandmarks(map, ring);
         PlaceStreetLife(map);
         PlaceWaterPlants(map);
+        PlaceRealBuildings(map, ref rng);
         PlaceBuildings(map, ref rng);
         PlaceInfill(map, ref rng);
         // The named buildings go in last: their plots were reserved before the rest was built.
@@ -595,6 +596,8 @@ internal static class WorldGenerator
     private static void BuildCrossings(WorldMap map)
     {
         const float step = 2f;
+        List<(List<Vector2> Span, float Half, float Height, float Water)> pendingBridges = [];
+
         foreach (RoadEdge edge in map.Roads.Edges)
         {
             // Most roads come nowhere near a river or a track: one cheap look along the road settles it.
@@ -617,8 +620,23 @@ internal static class WorldGenerator
                 {
                     if (river)
                     {
-                        // The deck sits a touch above the banks it lands on.
-                        AddBridge(map, span, (edge.Width * 0.5f) + 1.2f, level + 2.45f, level);
+                        // The deck sits above the highest water level and meets the banks on either side.
+                        float deck = level + 2.45f;
+                        float roadHalf = edge.Width * 0.5f;
+                        for (int i = 0; i < span.Count; i++)
+                        {
+                            Vector2 q = span[i];
+                            deck = MathF.Max(deck, map.Terrain.GroundAt(q.X, q.Y) + 0.05f);
+                            if (i == 0 || i == span.Count - 1)
+                            {
+                                Vector2 dir = Vector2.Normalize(span[Math.Min(i + 1, span.Count - 1)] - span[Math.Max(i - 1, 0)]);
+                                Vector2 side = MathUtil.Left(dir) * roadHalf;
+                                deck = MathF.Max(deck, map.Terrain.GroundAt(q.X + side.X, q.Y + side.Y) + 0.05f);
+                                deck = MathF.Max(deck, map.Terrain.GroundAt(q.X - side.X, q.Y - side.Y) + 0.05f);
+                            }
+                        }
+
+                        pendingBridges.Add((span, roadHalf + 1.2f, deck, level));
                     }
                     else if (corridor == map.Railway)
                     {
@@ -647,9 +665,61 @@ internal static class WorldGenerator
                 foreach ((List<Vector2> span, float level, _) in Spans(river, river.HalfWidth + 5f, rail.Length, d => rail.Sample(d, out _, out _)))
                 {
                     rail.Closest(span[span.Count / 2], 20f, out _, out _, out float track);
-                    AddBridge(map, span, 3.2f, MathF.Max(track, level + 2.45f), level);
+                    pendingBridges.Add((span, 3.2f, MathF.Max(track, level + 2.45f), level));
                 }
             }
+        }
+
+        // Bridges that meet at the same riverbank junction share the higher deck height so they join flush.
+        bool changed = true;
+        while (changed)
+        {
+            changed = false;
+            for (int i = 0; i < pendingBridges.Count; i++)
+            {
+                for (int j = i + 1; j < pendingBridges.Count; j++)
+                {
+                    var a = pendingBridges[i];
+                    var b = pendingBridges[j];
+                    if (MathF.Abs(a.Height - b.Height) < 0.01f)
+                    {
+                        continue;
+                    }
+
+                    float touch = a.Half + b.Half + 8f;
+                    float touch2 = touch * touch;
+                    bool overlap = false;
+                    foreach (Vector2 pa in a.Span)
+                    {
+                        foreach (Vector2 pb in b.Span)
+                        {
+                            if (Vector2.DistanceSquared(pa, pb) < touch2)
+                            {
+                                overlap = true;
+                                break;
+                            }
+                        }
+
+                        if (overlap)
+                        {
+                            break;
+                        }
+                    }
+
+                    if (overlap)
+                    {
+                        float hi = MathF.Max(a.Height, b.Height);
+                        pendingBridges[i] = a with { Height = hi };
+                        pendingBridges[j] = b with { Height = hi };
+                        changed = true;
+                    }
+                }
+            }
+        }
+
+        foreach ((List<Vector2> span, float half, float height, float water) in pendingBridges)
+        {
+            AddBridge(map, span, half, height, water);
         }
     }
 
@@ -690,6 +760,10 @@ internal static class WorldGenerator
                 {
                     level = here;
                     along = at;
+                }
+                else
+                {
+                    level = MathF.Max(level, here);
                 }
 
                 span.Add(p);
@@ -752,9 +826,11 @@ internal static class WorldGenerator
         rail.Sample(70f, out _, out float level);
         // The hall stands between the platform and the forecourt, its long side to the road.
         Vector2 hallCentre = Terminus + (TrackHeading * 62f) + (side * 23f);
-        Building hall = new(hallCentre, 24f, 8f, MathUtil.YawOf(-side), 7.6f, BuildingStyle.Kampus, 31u, 0f);
+        float stationYaw = MathUtil.YawOf(side);
+        Building hall = new(hallCentre, 24f, 8f, MathUtil.YawOf(-side), 11.2f, BuildingStyle.Landmark, 31u, 0f);
+        map.AddProp(new Prop("stasiun_bogor", hallCentre, stationYaw, 1f, 0f, Landmark: true));
         map.Reserved.Add((hallCentre, 27f));
-        map.AddSign(new Sign(hallCentre + (side * 8.25f), FoundationHeight(map, hall) + 6.6f, MathUtil.YawOf(side), 22f, "poi.stasiunbogor"));
+        map.AddSign(new Sign(hallCentre + (side * 8.15f), map.Terrain.HeightAt(hallCentre) + 8.5f, stationYaw, 16f, "poi.stasiunbogor"));
 
         // One platform, 130 m long, a metre above the rails.
         const float platformHalf = 4.3f;
@@ -914,8 +990,8 @@ internal static class WorldGenerator
         new(PoiId.BalaiKota, "poi.balaikota", new(-1_257f, -701f), PlaceKind.Hall, 44f, 18f, 11.9f, Model: "balai_kota", Board: new(8.83f, 0f, 7.3f, 15f)),
         new(PoiId.Katedral, "poi.katedral", new(-1_311f, -500f), PlaceKind.Hall, 18f, 36f, 21f, Model: "katedral_bogor", Board: new(17.63f, 0f, 9.2f, 5f)),
         new(PoiId.MasjidRaya, "poi.masjidraya", new(392f, 645f), PlaceKind.Hall, 34f, 30f, 12f, Model: "masjid_raya", Board: new(13.75f, 1.5f, 10.35f, 8f)),
-        new(PoiId.BotaniSquare, "poi.botanisquare", new(254f, -11f), PlaceKind.Mall, 70f, 46f, 18f),
-        new(PoiId.BogorTradeMall, "poi.btm", new(-1_040f, 383f), PlaceKind.Mall, 60f, 42f, 24f),
+        new(PoiId.BotaniSquare, "poi.botanisquare", new(254f, -11f), PlaceKind.Mall, 70f, 46f, 18f, Model: "botani_square", Board: new(20.6f, 0f, 15.8f, 22f)),
+        new(PoiId.BogorTradeMall, "poi.btm", new(-1_040f, 383f), PlaceKind.Mall, 60f, 42f, 24f, Model: "btm_bogor", Board: new(18.6f, 0f, 21.8f, 20f)),
         new(PoiId.YogyaJunction, "poi.yogyajunction", new(-964f, -1_382f), PlaceKind.Mall, 52f, 38f, 18f),
         new(PoiId.PlazaJambuDua, "poi.jambudua", new(464f, -3_608f), PlaceKind.Mall, 60f, 44f, 18f),
         new(PoiId.Ramayana, "poi.ramayana", new(250f, -3_420f), PlaceKind.Mall, 46f, 34f, 18f),
@@ -929,7 +1005,7 @@ internal static class WorldGenerator
         new(PoiId.GorPajajaran, "poi.gorpajajaran", new(-808f, -2_683f), PlaceKind.Open, 44f),
         new(PoiId.AlunAlun, "poi.alunalun", new(-1_480f, -700f), PlaceKind.Open, 30f),
         new(PoiId.TamanKencana, "poi.tamankencana", new(-354f, -1_393f), PlaceKind.Open, 24f),
-        new(PoiId.TerminalBaranangsiang, "poi.baranangsiang", new(104f, 293f), PlaceKind.Shelter, 46f, 22f, 5.2f),
+        new(PoiId.TerminalBaranangsiang, "poi.baranangsiang", new(104f, 293f), PlaceKind.Hall, 46f, 22f, 7.6f, Model: "terminal_baranangsiang", Board: new(10.3f, -5.5f, 7.2f, 22f)),
         new(PoiId.BendungKatulampa, "poi.katulampa", new(3_400f, 4_000f), PlaceKind.Open, 12f),
     ];
 
@@ -1049,12 +1125,8 @@ internal static class WorldGenerator
                     break;
 
                 case PlaceKind.Fountain:
-                    Vector2 pool = poi.Position + (back * 9f);
-                    float yaw = MathF.Atan2(-across.Y, across.X);
-                    map.AddSlab(new Slab(pool, 6f, 6f, yaw, level - 1f, level + 0.7f, SlabLook.Concrete));
-                    map.AddSlab(new Slab(pool, 1.1f, 1.1f, yaw, level + 0.7f, level + 3.4f, SlabLook.Concrete));
-                    map.AddSlab(new Slab(pool, 2.4f, 2.4f, yaw, level + 3.4f, level + 3.7f, SlabLook.Zinc));
-                    map.Reserved.Add((pool, 12f));
+                    map.AddProp(new Prop("air_mancur_bogor", poi.Position, poi.Yaw, 1f, 5.4f, Landmark: true));
+                    map.Reserved.Add((poi.Position, 13f));
                     break;
 
                 case PlaceKind.Gate:
@@ -1144,7 +1216,10 @@ internal static class WorldGenerator
             }
         }
 
-        At(PoiId.TuguKujang, "tugu_kujang", 5f);
+        {
+            Poi tugu = map[PoiId.TuguKujang];
+            map.AddProp(new Prop("tugu_kujang", tugu.Position, tugu.Yaw, 1f, 5f, Landmark: true));
+        }
         At(PoiId.GerbangKebunRaya, "gerbang_kebun_raya", 0f);
         At(PoiId.VillaMisterius, "villa_puncak", 7f, 1.25f);
         At(PoiId.Empang, "saung_pancing", 1.6f, 1f, 0f, MathUtil.Left(MathUtil.Forward(map[PoiId.Empang].Yaw)) * 7f);
@@ -1158,7 +1233,21 @@ internal static class WorldGenerator
         At(PoiId.TerminalDramaga, "halte", 1.4f, 1.3f);
         At(PoiId.JalanBaru, "halte", 1.4f);
         At(PoiId.SekolahBinaInsani, "halte", 1.4f);
-        At(PoiId.KampusIpb, "papan_reklame", 0.5f);
+        {
+            Poi ipb = map[PoiId.KampusIpb];
+            Vector2 ipbForward = MathUtil.Forward(ipb.Yaw);
+            Vector2 ipbBack = -ipbForward;
+            At(PoiId.KampusIpb, "papan_reklame", 0.5f, 1f, 0f, MathUtil.Left(ipbForward) * 26f);
+            Vector2 ipbHall = ipb.Position + (ipbBack * 18f);
+            if (map.Terrain.CorridorClearance(ipbHall) > 26f && !map.Roads.IsOnRoad(ipbHall, 12f))
+            {
+                map.AddProp(new Prop("rektorat_ipb", ipbHall, ipb.Yaw, 1f, 0f, Landmark: true));
+                Building ipbBox = new(ipbHall, 23f, 12f, MathUtil.YawOf(ipbBack), 16f, BuildingStyle.Landmark, 701u, 0f);
+                map.AddBuilding(ipbBox with { BaseY = FoundationHeight(map, ipbBox) });
+                map.AddSign(new Sign(ipbHall - (ipbBack * 11.4f), map.Terrain.HeightAt(ipbHall) + 12.2f, ipb.Yaw, 18f, "poi.kampusipb"));
+                map.Reserved.Add((ipbHall, 28f));
+            }
+        }
         At(PoiId.SirkuitSentul, "papan_reklame", 0.5f, 1.3f);
         At(PoiId.Ciawi, "papan_reklame", 0.5f);
         At(PoiId.GangSelot, "gapura_gang", 0f);
@@ -1202,6 +1291,121 @@ internal static class WorldGenerator
     }
 
     // ------------------------------------------------------------------ buildings
+
+    /// <summary>
+    /// Places real OpenStreetMap building footprints for Kota Bogor, IPB Dramaga, Sentul and
+    /// Cisarua/Puncak (ODbL) at their true coordinates, orientations and heights before procedural
+    /// infill fills the remaining roads.
+    /// </summary>
+    private static void PlaceRealBuildings(WorldMap map, ref Rng rng)
+    {
+        using Stream? stream = typeof(WorldGenerator).Assembly.GetManifestResourceStream("BarudakBogor.World.bogor_buildings.txt");
+        if (stream is null)
+        {
+            return;
+        }
+
+        using StreamReader reader = new(stream);
+        while (reader.ReadLine() is { } line)
+        {
+            if (line.Length < 10)
+            {
+                continue;
+            }
+
+            string[] parts = line.Split(',');
+            if (parts.Length < 7)
+            {
+                continue;
+            }
+
+            float cx = float.Parse(parts[0], System.Globalization.CultureInfo.InvariantCulture);
+            float cz = float.Parse(parts[1], System.Globalization.CultureInfo.InvariantCulture);
+            float hw = float.Parse(parts[2], System.Globalization.CultureInfo.InvariantCulture);
+            float hd = float.Parse(parts[3], System.Globalization.CultureInfo.InvariantCulture);
+            float yaw = float.Parse(parts[4], System.Globalization.CultureInfo.InvariantCulture);
+            float height = float.Parse(parts[5], System.Globalization.CultureInfo.InvariantCulture);
+            BuildingStyle style = parts[6][0] switch
+            {
+                'R' => BuildingStyle.Ruko,
+                'H' => BuildingStyle.Rumah,
+                'K' => BuildingStyle.Kios,
+                'O' => BuildingStyle.Kantor,
+                'G' => BuildingStyle.Kampung,
+                'C' => BuildingStyle.Kampus,
+                'V' => BuildingStyle.Villa,
+                'M' => BuildingStyle.Mall,
+                'P' => BuildingStyle.Pecinan,
+                'L' => BuildingStyle.Kolonial,
+                _ => BuildingStyle.Rumah,
+            };
+
+            Vector2 center = new(cx, cz);
+            Building building = new(center, hw, hd, yaw, height, style, rng.NextUInt(), 0f);
+            if (CanPlaceReal(map, building))
+            {
+                map.AddBuilding(building with { BaseY = FoundationHeight(map, building) });
+            }
+        }
+    }
+
+    private static bool CanPlaceReal(WorldMap map, in Building b)
+    {
+        if (InsideRing(b.Center) || NearPond(map, b.Center, b.HalfWidth + b.HalfDepth + 6f))
+        {
+            return false;
+        }
+
+        float reach = MathF.Max(b.HalfWidth, b.HalfDepth) * 1.42f;
+        if (map.Terrain.CorridorClearance(b.Center) < MathF.Max(reach + 5f, 9f))
+        {
+            return false;
+        }
+
+        foreach ((Vector2 centre, float radius) in map.Reserved)
+        {
+            float sum = radius + reach;
+            if (Vector2.DistanceSquared(centre, b.Center) < sum * sum)
+            {
+                return false;
+            }
+        }
+
+        // Fast road-center + corner clearance test so no real building ever clips a street.
+        if (map.Roads.Nearest(b.Center, reach + 12f) is { } nearRoad)
+        {
+            if (Vector2.Distance(b.Center, nearRoad.Point) < (nearRoad.Edge.Width * 0.5f) + 0.6f)
+            {
+                return false;
+            }
+
+            for (int v = -1; v <= 1; v += 2)
+            {
+                for (int u = -1; u <= 1; u += 2)
+                {
+                    Vector2 corner = b.Center + (b.AxisWidth * (u * b.HalfWidth)) + (b.AxisDepth * (v * b.HalfDepth));
+                    if (map.Roads.IsOnRoad(corner, 0.35f))
+                    {
+                        return false;
+                    }
+                }
+            }
+        }
+
+        float low = float.MaxValue;
+        float high = float.MinValue;
+        for (int v = -1; v <= 1; v += 2)
+        {
+            for (int u = -1; u <= 1; u += 2)
+            {
+                float h = map.Terrain.HeightAt(b.Center + (b.AxisWidth * (u * b.HalfWidth)) + (b.AxisDepth * (v * b.HalfDepth)));
+                low = MathF.Min(low, h);
+                high = MathF.Max(high, h);
+            }
+        }
+
+        return high - low < 5.5f && !map.OverlapsBuilding(b);
+    }
 
     private static void PlaceBuildings(WorldMap map, ref Rng rng)
     {
@@ -1319,6 +1523,17 @@ internal static class WorldGenerator
     private static BuildingStyle PickStyle(LandUse use, ref Rng rng, Vector2 p, WorldMap map)
     {
         float roll = rng.NextFloat();
+        // Distinct Bogor heritage quarters even on procedural infill streets.
+        if (p.X is >= -720f and <= -40f && p.Y is >= 150f and <= 980f)
+        {
+            return roll < 0.72f ? BuildingStyle.Pecinan : BuildingStyle.Ruko;
+        }
+
+        if (p.X is >= -750f and <= -50f && p.Y is >= -1_650f and <= -900f)
+        {
+            return roll < 0.55f ? BuildingStyle.Kolonial : BuildingStyle.Rumah;
+        }
+
         switch (use)
         {
             case LandUse.Kota:
@@ -1353,6 +1568,8 @@ internal static class WorldGenerator
         BuildingStyle.Kampung => (rng.Range(6f, 8f), rng.Range(6f, 7.5f), 3.2f, 0.3f),
         BuildingStyle.Kampus => (rng.Range(30f, 44f), 18f, 3.8f * rng.Range(3, 5), 8f),
         BuildingStyle.Villa => (rng.Range(12f, 16f), 10f, 6.6f, 8f),
+        BuildingStyle.Pecinan => (rng.Range(5f, 7f), 11.5f, 3.6f * rng.Range(2, 4), 0.3f),
+        BuildingStyle.Kolonial => (rng.Range(11f, 15f), rng.Range(10f, 13f), 4.2f, 4.5f),
         _ => (rng.Range(50f, 64f), 42f, 18f, 10f),
     };
 

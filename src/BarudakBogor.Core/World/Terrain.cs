@@ -20,6 +20,67 @@ public sealed class Terrain
 
     private static readonly Vector2 PuncakPeak = new(15_500f, 13_500f);
     private static readonly Vector2 SalakPeak = new(-8_500f, 16_000f);
+    private static readonly DemGrid? RealDem = DemGrid.TryLoad();
+
+    private sealed class DemGrid
+    {
+        private readonly int _size;
+        private readonly float _halfSize;
+        private readonly float _minH;
+        private readonly float _span;
+        private readonly ushort[] _cells;
+
+        private DemGrid(int size, float halfSize, float minH, float maxH, ushort[] cells)
+        {
+            _size = size;
+            _halfSize = halfSize;
+            _minH = minH;
+            _span = MathF.Max(1f, maxH - minH);
+            _cells = cells;
+        }
+
+        public static DemGrid? TryLoad()
+        {
+            using Stream? stream = typeof(Terrain).Assembly.GetManifestResourceStream("BarudakBogor.World.bogor_dem.bin");
+            if (stream is null)
+            {
+                return null;
+            }
+
+            using BinaryReader reader = new(stream);
+            int size = reader.ReadUInt16();
+            float halfSize = reader.ReadSingle();
+            float minH = reader.ReadSingle();
+            float maxH = reader.ReadSingle();
+            ushort[] cells = new ushort[size * size];
+            for (int i = 0; i < cells.Length; i++)
+            {
+                cells[i] = reader.ReadUInt16();
+            }
+
+            return new DemGrid(size, halfSize, minH, maxH, cells);
+        }
+
+        public float Sample(float x, float z)
+        {
+            float u = Math.Clamp((x + _halfSize) / (2f * _halfSize), 0f, 1f) * (_size - 1);
+            float v = Math.Clamp((z + _halfSize) / (2f * _halfSize), 0f, 1f) * (_size - 1);
+            int ix = Math.Min(_size - 2, (int)u);
+            int iz = Math.Min(_size - 2, (int)v);
+            float fx = u - ix;
+            float fz = v - iz;
+            int row0 = iz * _size;
+            int row1 = row0 + _size;
+            float h00 = _cells[row0 + ix];
+            float h10 = _cells[row0 + ix + 1];
+            float h01 = _cells[row1 + ix];
+            float h11 = _cells[row1 + ix + 1];
+            float top = h00 + ((h10 - h00) * fx);
+            float bot = h01 + ((h11 - h01) * fx);
+            float norm = (top + ((bot - top) * fz)) / 65535f;
+            return _minH + (norm * _span);
+        }
+    }
 
     private const float CorridorCell = 128f;
 
@@ -327,19 +388,28 @@ public sealed class Terrain
     private float Raw(float x, float z, bool applyPonds)
     {
         Vector2 p = new(x, z);
-
-        // Regional shape: a plain tilting up to the south, two volcano massifs.
-        float h = 262f + (z * 0.0045f) + (x * 0.0012f);
-        float puncak = MathUtil.Saturate(1f - (Vector2.Distance(p, PuncakPeak) / 15_000f));
-        h += 1_250f * puncak * puncak * puncak * (3f - (2f * puncak));
-        float salak = MathUtil.Saturate(1f - (Vector2.Distance(p, SalakPeak) / 9_500f));
-        h += 1_500f * salak * salak * salak;
-
-        // Rolling relief, damped in town so streets stay drivable.
-        float mountain = MathUtil.Saturate((puncak * 1.6f) + (salak * 1.4f));
         float calm = 1f - (0.85f * Urbanity(x, z));
-        h += Noise.Fbm(x / 2_600f, z / 2_600f, 3, _seed) * (24f + (190f * mountain)) * calm;
-        h += Noise.Fbm(x / 420f, z / 420f, 2, _seed + 17u) * (5f + (16f * mountain)) * calm;
+        float h;
+        if (RealDem is { } dem)
+        {
+            // Real 40 km x 40 km Bogor-Salak-Puncak elevation data (SRTM/NASADEM), with gentle
+            // natural micro-relief outside town so terrain between 156 m DEM samples stays organic.
+            h = dem.Sample(x, z);
+            h += Noise.Fbm(x / 380f, z / 380f, 2, _seed + 17u) * 2.2f * calm;
+        }
+        else
+        {
+            // Fallback analytical regional shape: a plain tilting up to the south, two volcano massifs.
+            h = 262f + (z * 0.0045f) + (x * 0.0012f);
+            float puncak = MathUtil.Saturate(1f - (Vector2.Distance(p, PuncakPeak) / 15_000f));
+            h += 1_250f * puncak * puncak * puncak * (3f - (2f * puncak));
+            float salak = MathUtil.Saturate(1f - (Vector2.Distance(p, SalakPeak) / 9_500f));
+            h += 1_500f * salak * salak * salak;
+
+            float mountain = MathUtil.Saturate((puncak * 1.6f) + (salak * 1.4f));
+            h += Noise.Fbm(x / 2_600f, z / 2_600f, 3, _seed) * (24f + (190f * mountain)) * calm;
+            h += Noise.Fbm(x / 420f, z / 420f, 2, _seed + 17u) * (5f + (16f * mountain)) * calm;
+        }
 
         if (applyPonds)
         {

@@ -10,8 +10,11 @@
   </ItemGroup>
 
   <ItemGroup>
-    <!-- Real street network of central Bogor, from OpenStreetMap (ODbL). -->
+    <!-- Real street network and building footprints of Bogor, from OpenStreetMap (ODbL). -->
     <EmbeddedResource Include="World/bogor_streets.txt" LogicalName="BarudakBogor.World.bogor_streets.txt" />
+    <EmbeddedResource Include="World/bogor_buildings.txt" LogicalName="BarudakBogor.World.bogor_buildings.txt" />
+    <!-- Public-domain SRTM/NASADEM real elevation heightmap of 40 km x 40 km Bogor region. -->
+    <EmbeddedResource Include="World/bogor_dem.bin" LogicalName="BarudakBogor.World.bogor_dem.bin" />
   </ItemGroup>
 
 </Project>

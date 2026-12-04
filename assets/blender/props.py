@@ -14,28 +14,56 @@ def ring(n, r, z=0.0, a0=0.0):
 
 # =============================================================================
 # landmarks
-@asset("tugu_kujang", "landmark")
+@asset("tugu_kujang", "landmark", budget=3200)
 def tugu_kujang(A):
     B = A.part("body")
-    B.cyl("concrete", (0, 0, 0.3), 7.0, 0.6, segs=16)
-    B.cyl("concrete", (0, 0, 0.9), 5.5, 0.6, segs=16)
-    B.cyl("concrete_white", (0, 0, 1.5), 4.0, 0.6, segs=16)
+    # Iconic Bogor roundabout grass mound ringed by black-and-white kanstin curbs
+    B.cyl("stone", (0, 0, 0.25), 8.2, 0.5, segs=24)
+    B.cyl("leaf", (0, 0, 0.55), 7.8, 0.35, segs=24)
+    for i in range(24):
+        a = 2 * math.pi * i / 24
+        mat = "white" if i % 2 == 0 else "black"
+        B.box(mat, (8.05 * math.cos(a), 8.05 * math.sin(a), 0.55), (0.35, 1.95, 0.26), rot=(0, 0, math.degrees(a)))
+    # Stepped granite & marble pedestal tiers
+    B.cyl("concrete", (0, 0, 0.85), 6.0, 0.5, segs=18)
+    B.cyl("concrete_white", (0, 0, 1.35), 4.6, 0.55, segs=18)
+    B.cyl("concrete_white", (0, 0, 1.85), 3.6, 0.5, segs=18)
     rz = -30                                              # one flat face towards the front
-    B.cyl("stone", (0, 0, 2.4), 3.3, 1.2, segs=3, rot=(0, 0, rz), smooth=False)
-    B.cyl("concrete_white", (0, 0, 11.0), 2.5, 16.0, r2=0.95, segs=3, rot=(0, 0, rz), smooth=False)
-    B.cyl("stone", (0, 0, 19.2), 1.25, 0.4, segs=3, rot=(0, 0, rz), smooth=False)
-    B.cyl("gold", (0, 0, 19.55), 0.45, 0.3, segs=6)
-    # emblem plates on the three faces
+    B.cyl("stone", (0, 0, 2.7), 3.3, 1.3, segs=3, rot=(0, 0, rz), smooth=False)
+    B.cyl("concrete_white", (0, 0, 11.2), 2.55, 16.0, r2=0.95, segs=3, rot=(0, 0, rz), smooth=False)
+    B.cyl("stone", (0, 0, 19.4), 1.3, 0.45, segs=3, rot=(0, 0, rz), smooth=False)
+    B.cyl("gold", (0, 0, 19.8), 0.48, 0.35, segs=8)
+    # Warm architectural uplight fixtures around the pedestal (as seen at night in Bogor)
+    for k in range(6):
+        a = math.radians(60 * k + 30)
+        B.box("emit_lamp", (3.6 * math.cos(a), 3.6 * math.sin(a), 2.12), (0.32, 0.22, 0.14), rot=(0, 0, math.degrees(a)))
+    # Sundanese relief emblem plaques on the three faces
     for k in range(3):
         a = math.radians(-90 + 120 * k)
-        B.box("gold", (1.05 * math.cos(a), 1.05 * math.sin(a), 6.2), (1.0, 0.12, 1.3),
+        B.box("stone", (1.12 * math.cos(a), 1.12 * math.sin(a), 6.3), (1.35, 0.12, 1.65),
               rot=(-5.5, 0, math.degrees(a) + 90))
-    # the kujang blade (stylised), seen broadside from the front
-    z0, k = 19.6, 1.0
+        B.box("gold", (1.16 * math.cos(a), 1.16 * math.sin(a), 6.3), (1.05, 0.14, 1.35),
+              rot=(-5.5, 0, math.degrees(a) + 90))
+    # Iconic curved white colonnade behind Tugu Kujang (Tepas Salapan Lawang Dasakerta)
+    arc_r = 6.9
+    for i in range(7):
+        ang = math.radians(36 + i * 18)  # sweeping behind (+Y side)
+        cx, cy = arc_r * math.cos(ang), arc_r * math.sin(ang)
+        B.box("stone", (cx, cy, 0.9), (0.85, 0.85, 0.5))
+        B.cyl("concrete_white", (cx, cy, 3.0), 0.3, 3.7, segs=8)
+        B.box("concrete_white", (cx, cy, 4.95), (0.9, 0.9, 0.25))
+        if i < 6:
+            ang2 = math.radians(36 + (i + 1) * 18)
+            mx, my = arc_r * math.cos((ang + ang2) / 2), arc_r * math.sin((ang + ang2) / 2)
+            yaw_deg = math.degrees((ang + ang2) / 2) + 90
+            B.box("concrete_white", (mx, my, 5.35), (2.4, 0.72, 0.62), rot=(0, 0, yaw_deg))
+            B.box("gold", (mx, my, 5.72), (2.45, 0.82, 0.14), rot=(0, 0, yaw_deg))
+    # The Kujang blade (stylised), seen broadside from the front
+    z0, k = 19.9, 1.02
     prof = [(-0.16, 0), (0.16, 0), (0.22, 0.9), (0.85, 1.7), (1.2, 2.7), (1.05, 3.7), (0.55, 4.6),
             (-0.15, 5.4), (0.0, 4.5), (-0.3, 3.9), (-0.12, 3.5), (-0.5, 2.9), (-0.3, 2.45),
             (-0.65, 1.75), (-0.38, 1.3), (-0.22, 0.9)]
-    B.prism("gold", [(x * k, z0 + z * k) for x, z in prof], 0.22, plane="xz")
+    B.prism("gold", [(x * k, z0 + z * k) for x, z in prof], 0.24, plane="xz")
 
 
 @asset("gerbang_kebun_raya", "landmark")

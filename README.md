@@ -20,7 +20,7 @@ An open-world, GTA-style game set in and around the city of Bogor: rain that rea
 | ![Pemberi misi](docs/images/pemberi-misi.png) | ![Malam hujan](docs/images/malam-hujan.png) |
 | Mang Udin menunggu di Pasar Anyar / A mission giver at Pasar Anyar | Ojol di malam hujan / Ojol duty on a rainy night |
 | ![Mancing](docs/images/mancing.png) | ![Karaoke](docs/images/karaoke.png) |
-| Mancing di empang / Fishing at the pond | Karaoke dangdut / Dangdut karaoke |
+| Mancing di empang / Fishing at the pond | Karaoke Pop Sunda / Pop Sunda karaoke |
 | ![Kabut Puncak](docs/images/kabut-puncak.png) | ![Peta](docs/images/peta.png) |
 | Villa Misterius di kabut Puncak / The Mysterious Villa in Puncak fog | Peta 40 km x 40 km dan ojek cepat / The map and fast travel |
 | ![Misi](docs/images/misi.png) | ![Kredit](docs/images/kredit.png) |
@@ -74,19 +74,19 @@ Semua gambar di atas diambil dari game yang berjalan (`--capture`). / Every pict
 
 Ini **fondasi yang bisa dimainkan** (v0.1), bukan game AAA yang sudah jadi. Yang sudah ada:
 
-- Dunia 40 km x 40 km yang di-streaming: 9 area (Pusat Kota, Kebun Raya, Pasar Anyar, Suryakencana, Dramaga, Sentul, Empang, Puncak, Gang Selot) dan lebih dari 20.000 bangunan prosedural.
+- Dunia 40 km x 40 km yang di-streaming: 9 area (Pusat Kota, Kebun Raya, Pasar Anyar, Suryakencana, Dramaga, Sentul, Empang, Puncak, Gang Selot), **peta elevasi DEM nyata SRTM/NASADEM**, dan **46.705 tapak bangunan nyata OpenStreetMap** dengan arsitektur distrik khas (**Pecinan Suryakencana** & **Kolonial Taman Kencana**).
 - **Peta mengikuti Bogor yang asli, dari tepi ke tepi.** Sekitar 900 km jalan dari OpenStreetMap, diukur dari Tugu Kujang: Tol Jagorawi, Tol Lingkar Luar Bogor, Tol Bocimi, semua jalan raya sampai tepi peta, dan seluruh jalan lingkungan serta gang di pusat kota, Dramaga, Sentul, dan Cisarua (Puncak). Sungai Ciliwung dan Cisadane, rel KRL, dan rel ke Sukabumi dari Bogor Paledang memakai alur sebenarnya.
-- Istana Bogor, museum, Balai Kota, Katedral, Masjid Raya, dan Lawang Suryakencana punya model sendiri buatan Blender.
+- Tugu Kujang + Tepas Salapan, Stasiun Bogor, Botani Square, BTM, Terminal Baranangsiang, Air Mancur Bogor, Rektorat IPB, Istana Bogor, tiga museum, Balai Kota, Katedral, Masjid Raya, dan Lawang Suryakencana punya model PBR sendiri buatan Blender.
 - 46 tempat, di antaranya Kebun Raya, Istana Bogor, Air Mancur, Museum Zoologi, Museum PETA (Pembela Tanah Air), Museum Tanah dan Pertanian, Botani Square, Bogor Trade Mall, Yogya Bogor Junction, Ramayana, Plaza Jambu Dua, Plaza Ekalokasari, Lotte Mart, Bogor Great Mall, Lawang Suryakencana (Pecinan), Lapangan Sempur, GOR Pajajaran, Stasiun Bogor, Terminal Baranangsiang, Balai Kota, Katedral, Masjid Raya, Alun-alun, Taman Kencana, Bendung Katulampa.
 - Sungai dengan jembatan, rel dengan perlintasan sebidang, dan KRL yang bolak-balik dari Stasiun Bogor (dan selalu berhenti kalau ada orang di rel).
-- Warga dengan jadwal harian (anak sekolah, pegawai, pedagang), payung saat hujan, dan celetukan untuk pemain yang lewat.
-- Cuaca dinamis: cerah, berawan, gerimis, hujan sedang, hujan deras, badai petir, kabut Puncak, mati lampu lokal. Jalan basah membuat ban lebih licin.
+- Warga dengan penempatan kontekstual berdasarkan lokasi (Balai Kota, IPB, Pasar Anyar, Suryakencana, sekolah, mal, stasiun/terminal), jadwal harian, cuaca, payung, perilaku berteduh saat hujan deras, dan celetukan—sementara hewan, badut, pengamen, dan anak punk tetap meramaikan suasana di segala cuaca.
+- Cuaca dinamis: cerah, berawan, gerimis, hujan sedang, hujan deras, badai petir, kabut Puncak, mati lampu lokal. Jalan basah membuat ban lebih licin dan wiper mobil menyala otomatis.
 - 13 kendaraan (angkot, motor, mobil keluarga, taksi, truk, delman, becak, bemo, bajaj, mobil tahu bulat, mobil bakso, gerobak cilok, gerobak bandrek), lalu lintas yang mengantre, menyalip, dan berhenti di lampu merah, warga yang ramai (termasuk pedagang kaki lima, polisi, PNS, badut, pengamen, dan anak punk), 14 jenis hewan termasuk kucing, anjing, ayam kampung, monyet, kawanan merpati, serta ikan, kura-kura, bebek, dan buaya pemalas di kolam dan sungai.
-- Teratai, eceng gondok, dan gelagah di kolam dan tepi sungai.
-- Karakter pemain beranimasi tulang: jalan, lari, duduk, lompat, berenang, mengapung, memancing, badminton, dan bernyanyi.
+- Teratai 16-sisi, eceng gondok, dan gelagah di kolam dan tepi sungai.
+- Karakter pemain beranimasi **17 tulang**: jalan, lari, duduk, lompat, berenang, mengapung, memancing, badminton, dan bernyanyi; seluruh warga, pemberi misi, pengendara, kendaraan, dan hewan memiliki sendi gerak yang diperbarui.
 - Jalanan yang hidup: lampu merah, CCTV, spanduk, light box toko, dan videotron dengan iklan bergantian.
 - Siang-malam 24 menit dengan pagi, siang, sore, malam; langit berawan, berbintang, berbulan; kabut yang kadang datang bersama hujan.
-- Musik latar laras degung yang digubah oleh kode.
+- Musik latar **Pop Sunda ala Doel Sumbang** (siang, balada hujan/malam, dan radio joged Pop Sunda di angkot) yang disintesis oleh kode.
 - 5 karakter dengan kemampuan berbeda, 10 misi cerita (termasuk lanjutan flashdisk rahasia sampai tamat), dan 3 misi sampingan.
 - Gamepad untuk bermain dan untuk menu; kamera belakang dan orang pertama.
 - Aktivitas: mancing, ojol, touring Puncak, badminton kampung, karaoke, fotografi hujan, usaha bandrek.
@@ -106,7 +106,7 @@ dotnet run --project src/BarudakBogor.Game -c Release
 
 ### Installer
 
-Unduh dari halaman [Releases](https://github.com/SyubadubinStudios/Barudak.Bogor/releases): installer Windows (`.exe`) atau zip portabel, `.deb` atau `.tar.gz` untuk Linux, dan `.dmg` untuk macOS (Apple Silicon dan Intel). .NET tidak perlu dipasang. Hanya build Windows yang sudah dijalankan dan diuji; Linux dan macOS dibuat oleh CI dan belum dicoba di perangkat sungguhan. Aplikasi macOS belum dinotarisasi: klik kanan lalu Open saat pertama kali.
+Unduh dari halaman [Releases](https://github.com/SyubadubinStudios/Barudak.Bogor/releases): installer Windows (`.exe`) atau zip portabel, `.deb` atau `.tar.gz` untuk Linux, `.dmg` untuk macOS (Apple Silicon dan Intel), serta **APK Android (`arm64-v8a`)**. .NET tidak perlu dipasang. Aplikasi macOS belum dinotarisasi: klik kanan lalu Open saat pertama kali.
 
 ### Kontrol
 
@@ -129,6 +129,7 @@ Gamepad (XInput) juga didukung: stik kiri jalan/setir, stik kanan kamera, RT/LT 
 ### Dokumentasi
 
 - [Memulai](docs/id/memulai.md) · [Panduan bermain](docs/id/panduan-bermain.md) · [Arsitektur](docs/id/arsitektur.md)
+- [Social Media & Marketing Kit](docs/marketing/SOCIAL_MEDIA.md) — key art 2D & naskah publikasi sosial media
 - [PLAN.md](PLAN.md) — roadmap · [Progress.md](Progress.md) — catatan pengembangan
 
 ---
@@ -139,19 +140,19 @@ Gamepad (XInput) juga didukung: stik kiri jalan/setir, stik kanan kamera, RT/LT 
 
 This is a **playable foundation** (v0.1), not a finished AAA game. What exists:
 
-- A streamed 40 km x 40 km world: 9 areas (City Centre, Botanical Gardens, Pasar Anyar, Suryakencana, Dramaga, Sentul, Empang, Puncak, Selot Alley) and more than 20,000 procedural buildings.
+- A streamed 40 km x 40 km world: 9 areas (City Centre, Botanical Gardens, Pasar Anyar, Suryakencana, Dramaga, Sentul, Empang, Puncak, Selot Alley), **real SRTM/NASADEM terrain elevation**, and **46,705 real OpenStreetMap building footprints** with district architecture (**Pecinan Suryakencana** & **Kolonial Taman Kencana**).
 - **The map follows the real Bogor from edge to edge.** About 900 km of roads from OpenStreetMap, measured from Tugu Kujang: the Jagorawi, Bogor Outer Ring and Bocimi toll roads, every main road out to the edge of the map, and every side street and alley of the city centre, Dramaga, Sentul and Cisarua (Puncak). The Ciliwung and the Cisadane, the commuter railway and the line to Sukabumi from Bogor Paledang run along their true courses.
-- Bogor Palace, the museums, City Hall, the Cathedral, the Grand Mosque and the Suryakencana gate have models of their own, built in Blender.
+- Tugu Kujang + Tepas Salapan, Bogor Station, Botani Square, Bogor Trade Mall, Baranangsiang Terminal, Bogor Fountain, IPB Rectorate, Bogor Palace, the three museums, City Hall, the Cathedral, the Grand Mosque and the Suryakencana gate all have handcrafted PBR Blender models.
 - 46 places, among them the Botanical Gardens, Bogor Palace, the Fountain, the Zoology Museum, the PETA Museum, the Soil and Agriculture Museum, Botani Square, Bogor Trade Mall, Yogya Bogor Junction, Ramayana, Plaza Jambu Dua, Ekalokasari Plaza, Lotte Mart, Bogor Great Mall, the Suryakencana gate (Chinatown), Sempur Field, Pajajaran Sports Ground, Bogor Station, Baranangsiang Terminal, City Hall, the Cathedral, the Grand Mosque, the Town Square, Taman Kencana and Katulampa Weir.
 - A river with bridges, a railway with level crossings, and a commuter train shuttling from Bogor Station (it always stops for someone on the track).
-- Townsfolk with daily routines (schoolchildren, office workers, traders), umbrellas in the rain, and small talk for a passing player.
-- Dynamic weather: clear, cloudy, drizzle, rain, heavy rain, thunderstorm, Puncak fog and local blackouts. Wet roads reduce tyre grip.
+- Location-, time-, and weather-aware townsfolk (civic staff around City Hall, students at IPB, traders at Pasar Anyar & Suryakencana, school rushes, umbrellas and sheltering in heavy rain)—while animals and colorful street characters (clowns, buskers, punk kids) remain lively in every weather.
+- Dynamic weather: clear, cloudy, drizzle, rain, heavy rain, thunderstorm, Puncak fog and local blackouts. Wet roads reduce tyre grip and trigger automatic windshield wipers.
 - 13 vehicles (angkot, motorbike, family car, taxi, truck, horse cart, becak, bemo, auto rickshaw, tahu bulat truck, bakso truck, cilok cart, bandrek cart), traffic that queues, overtakes and stops at red lights, busy townsfolk (hawkers, police, civil servants, clowns, buskers and punks among them), and 14 kinds of animals including stray cats, dogs, chickens, monkeys, flocks of pigeons, and fish, turtles, ducks and a lazy crocodile in the ponds and rivers.
-- Lily pads, water hyacinth and reeds in the ponds and along the river banks.
-- A skeletal player character: walking, running, sitting, jumping, swimming, treading water, fishing, badminton and singing.
+- Smooth 16-sided lily pads, water hyacinth and reeds in the ponds and along the river banks.
+- Re-rigged **17-bone** skeletal player characters (walking, running, sitting, jumping, swimming, treading water, fishing, badminton and singing) plus articulated knees/elbows/heads across NPCs, riders, vehicles and wildlife.
 - Streets with things on them: traffic lights, CCTV masts, banners, shop light boxes and LED screens that cycle through adverts.
 - A 24-minute day with morning, midday, afternoon and night; a sky with clouds, stars and a moon; mist that sometimes comes with the rain.
-- Background music in the Sundanese degung scale, composed in code.
+- Original **Pop Sunda** folk-pop soundtrack inspired by Doel Sumbang (day groove, rainy-night acoustic ballad, and upbeat angkot radio), synthesised in code.
 - 5 characters with different perks, 10 story missions (including the flash drive story through to its ending) and 3 side missions.
 - Controller support in play and in the menus; chase and first-person cameras.
 - Activities: fishing, ojol (ride-hailing), Puncak touring, kampung badminton, karaoke, rain photography, a bandrek business.
@@ -171,7 +172,7 @@ dotnet run --project src/BarudakBogor.Game -c Release
 
 ### Installers
 
-Download from the [Releases](https://github.com/SyubadubinStudios/Barudak.Bogor/releases) page: a Windows installer (`.exe`) or portable zip, a `.deb` or `.tar.gz` for Linux, and a `.dmg` for macOS (Apple Silicon and Intel). .NET does not need to be installed. Only the Windows build has been run and tested; the Linux and macOS packages are produced by CI and have not been tried on real machines. The macOS app is not notarised: right-click it and choose Open the first time.
+Download from the [Releases](https://github.com/SyubadubinStudios/Barudak.Bogor/releases) page: a Windows installer (`.exe`) or portable zip, a `.deb` or `.tar.gz` for Linux, a `.dmg` for macOS (Apple Silicon and Intel), and an **Android APK (`arm64-v8a`)**. .NET does not need to be installed. The macOS app is not notarised: right-click it and choose Open the first time.
 
 ### Controls
 
@@ -194,6 +195,7 @@ Controllers (XInput) work too: left stick walks and steers, right stick looks, R
 ### Documentation
 
 - [Getting started](docs/en/getting-started.md) · [Gameplay guide](docs/en/gameplay.md) · [Architecture](docs/en/architecture.md)
+- [Social Media & Marketing Kit](docs/marketing/SOCIAL_MEDIA.md) — 2D key art & publication copy
 - [PLAN.md](PLAN.md) — roadmap · [Progress.md](Progress.md) — development log
 
 ---

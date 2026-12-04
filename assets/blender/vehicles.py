@@ -3,9 +3,9 @@ import math
 from common import asset, quadruped
 
 
-def greenhouse(P, paint, fb, ft, rt, rb, wb, wt, pillars=(), roof_t=0.05):
-    """Glass cabin with painted roof, pillars, and wipers. fb/ft/rt/rb = (y, z) of front-base,
-    front-top, rear-top, rear-base; wb/wt = width at belt line / roof."""
+def greenhouse(A, P, paint, fb, ft, rt, rb, wb, wt, pillars=(), roof_t=0.05):
+    """Glass cabin with painted roof, pillars, and rain-animated windshield wipers. fb/ft/rt/rb = (y, z)
+    of front-base, front-top, rear-top, rear-base; wb/wt = width at belt line / roof."""
     P.prism("glass", [(fb[0], fb[1], wb), (rb[0], rb[1], wb), (rt[0], rt[1], wt), (ft[0], ft[1], wt)])
     P.prism(paint, [(ft[0] - 0.05, ft[1] - 0.01, wt + 0.06), (rt[0] + 0.05, rt[1] - 0.01, wt + 0.06),
                     (rt[0] + 0.02, rt[1] + roof_t, wt - 0.04), (ft[0] - 0.02, ft[1] + roof_t, wt - 0.04)])
@@ -14,11 +14,15 @@ def greenhouse(P, paint, fb, ft, rt, rb, wb, wt, pillars=(), roof_t=0.05):
         P.limb(paint, (sx * wb / 2, rb[0], rb[1]), (sx * wt / 2, rt[0], rt[1]), 0.042, segs=6)
         for y in pillars:
             P.limb(paint, (sx * wb / 2, y, fb[1]), (sx * wt / 2, y, ft[1]), 0.04, segs=6)
-    # Windshield wipers at the base of the front glass
-    wy = fb[0] + (ft[0] - fb[0]) * 0.08 - 0.015
-    wz = fb[1] + (ft[1] - fb[1]) * 0.08
-    for sx in (-0.28, 0.16):
-        P.limb("black", (sx * wb, wy, wz), ((sx + 0.22) * wb, wy + (ft[0] - fb[0]) * 0.18, wz + (ft[1] - fb[1]) * 0.18), 0.01, segs=4)
+    # Articulated windshield wipers (wiper_l / wiper_r) pivoted at the base of the front glass so they sweep in Bogor rain!
+    wy = fb[0] + (ft[0] - fb[0]) * 0.06 - 0.018
+    wz = fb[1] + (ft[1] - fb[1]) * 0.06
+    dy = (ft[0] - fb[0]) * 0.24
+    dz = (ft[1] - fb[1]) * 0.24
+    for nm, sx in (("wiper_l", 0.16), ("wiper_r", -0.26)):
+        piv = (sx * wb, wy, wz)
+        W = A.part(nm, pivot=piv)
+        W.limb("black", piv, ((sx + 0.22) * wb, wy + dy, wz + dz), 0.012, 0.009, segs=4)
 
 
 def wheels4(A, W, yf, yr, r=0.28, w=0.18, arch=0.03):
@@ -72,7 +76,7 @@ def angkot(A):
     B = A.part("body")
     W = 1.55
     B.prism("angkot_green", [(-1.95, 0.32), (-1.95, 0.88), (-1.84, 1.0), (1.95, 1.0), (1.95, 0.32)], W)
-    greenhouse(B, "angkot_green", (-1.82, 1.0), (-1.42, 1.72), (1.86, 1.72), (1.93, 1.0),
+    greenhouse(A, B, "angkot_green", (-1.82, 1.0), (-1.42, 1.72), (1.86, 1.72), (1.93, 1.0),
                W - 0.02, W - 0.16, pillars=(-0.85, 0.2, 1.1))
     B.box("angkot_stripe", (0, 0.03, 0.82), (W + 0.02, 3.8, 0.12))
     lights(B, W, -1.95, 1.95)
@@ -100,7 +104,7 @@ def mobil_keluarga(A):
     W = 1.7
     B.prism("car_silver", [(-2.2, 0.3), (-2.2, 0.72), (-2.08, 0.86), (-1.25, 1.0), (2.15, 1.0),
                            (2.2, 0.85), (2.2, 0.3)], W)
-    greenhouse(B, "car_silver", (-1.2, 1.0), (-0.5, 1.6), (1.85, 1.62), (2.15, 1.0),
+    greenhouse(A, B, "car_silver", (-1.2, 1.0), (-0.5, 1.6), (1.85, 1.62), (2.15, 1.0),
                W - 0.02, W - 0.24, pillars=(0.05, 1.05))
     lights(B, W, -2.2, 2.2, z=0.66, zr=0.8)
     mirrors(B, W, -0.95, 1.08)
@@ -121,16 +125,18 @@ def motor(A):
     yf, yr, r = -0.66, 0.62, 0.25
     A.wheel("wheel_f", (0, yf, r), r, 0.09)
     A.wheel("wheel_r", (0, yr, r), r, 0.1)
-    B.box("moto_red", (0, yf, r + 0.3), (0.12, 0.42, 0.05))                   # front fender
+    # Articulated steering fork, handlebar, headlight cowl & mirrors (steer_f)
+    S = A.part("steer_f", pivot=(0, -0.44, 0.9))
+    S.box("moto_red", (0, yf, r + 0.3), (0.12, 0.42, 0.05))                   # front fender
     for sx in (-1, 1):
-        B.limb("chrome", (sx * 0.07, yf, r), (sx * 0.07, -0.44, 0.9), 0.02, segs=4)
+        S.limb("chrome", (sx * 0.07, yf, r), (sx * 0.07, -0.44, 0.9), 0.02, segs=5)
+    S.tbox("moto_red", (0, -0.43, 0.97), (0.31, 0.22, 0.2), top=(0.8, 0.7))   # head cowl
+    S.box("emit_headlight", (0, -0.545, 0.97), (0.18, 0.03, 0.11))
+    S.cyl("black", (0, -0.38, 1.06), 0.022, 0.66, axis="x", segs=6)           # handlebar
+    for sx in (-1, 1):
+        S.limb("black", (sx * 0.24, -0.38, 1.06), (sx * 0.29, -0.4, 1.17), 0.008, segs=4)
+        S.box("black", (sx * 0.29, -0.41, 1.19), (0.1, 0.022, 0.072))
     B.slab("moto_red", (-0.5, 0.33), (-0.4, 0.9), 0.38, 0.06)                 # leg shield
-    B.tbox("moto_red", (0, -0.43, 0.97), (0.3, 0.22, 0.2), top=(0.8, 0.7))    # head cowl
-    B.box("emit_headlight", (0, -0.545, 0.97), (0.17, 0.03, 0.1))
-    B.cyl("black", (0, -0.38, 1.06), 0.02, 0.64, axis="x", segs=5)            # handlebar
-    for sx in (-1, 1):
-        B.limb("black", (sx * 0.24, -0.38, 1.06), (sx * 0.29, -0.4, 1.17), 0.008, segs=4)
-        B.box("black", (sx * 0.29, -0.41, 1.19), (0.1, 0.02, 0.07))
     B.box("black", (0, -0.2, 0.33), (0.32, 0.5, 0.06))                        # foot board
     B.prism("moto_red", [(-0.05, 0.36), (0.0, 0.7), (0.85, 0.78), (0.9, 0.62), (0.5, 0.42)], 0.3)
     B.prism("seat_black", [(-0.02, 0.7), (0.0, 0.79), (0.7, 0.87), (0.76, 0.79)], 0.26)
@@ -185,7 +191,7 @@ def pickup(A, paint):
     B = A.part("body")
     W = 1.55
     B.prism(paint, [(-2.0, 0.32), (-2.0, 0.82), (-1.9, 0.95), (-0.62, 0.95), (-0.62, 0.32)], W)
-    greenhouse(B, paint, (-1.88, 0.95), (-1.52, 1.62), (-0.72, 1.62), (-0.64, 0.95), W - 0.02, W - 0.16)
+    greenhouse(A, B, paint, (-1.88, 0.95), (-1.52, 1.62), (-0.72, 1.62), (-0.64, 0.95), W - 0.02, W - 0.16)
     B.box("bumper", (0, 0.7, 0.42), (0.9, 2.6, 0.14))
     B.box(paint, (0, 0.7, 0.56), (W, 2.62, 0.1))
     for sx in (-1, 1):
@@ -363,14 +369,14 @@ def delman(A):
     B.limb("iron_dark", (-0.3, cy, 0.6), (-0.3, cy, 0.76), 0.02, segs=4)
     A.spoked_wheel("wheel_l", (0.76, cy, 0.6), 0.6, 0.08, n=4)
     A.spoked_wheel("wheel_r", (-0.76, cy, 0.6), 0.6, 0.08, n=4)
-    # ---- horse (head merged into body, legs are separate parts)
+    # ---- horse (articulated head, tail AND legs so the delman horse bobs & swishes while trotting!)
     q = quadruped(A, dict(L=1.45, W=0.54, D=0.66, Hs=1.36, leg=0.085, col="horse", hoof="hoof",
                           neck=0.62, neck_ang=52, neck_r=0.17, head=(0.2, 0.25, 0.52), pitch=55,
                           snout=(0.65, 0.6), tail=(0.75, -72, 0.06), tail_col="horse_mane"),
-                  oy=-1.2, head_in_body=True)
-    hc, up, fwd, n1 = q["head_c"], q["up"], q["fwd"], q["neck_top"]
-    for sx in (-1, 1):                                                       # ears
-        B.tbox("horse", (sx * 0.07, hc.y + 0.2, hc.z + 0.2), (0.05, 0.04, 0.12), top=(0.3, 0.5))
+                  oy=-1.2, head_in_body=False)
+    H, hc, up, fwd, n1 = q["head"], q["head_c"], q["up"], q["fwd"], q["neck_top"]
+    for sx in (-1, 1):                                                       # ears on articulated head
+        H.tbox("horse", (sx * 0.07, hc.y + 0.2, hc.z + 0.2), (0.05, 0.04, 0.12), top=(0.3, 0.5))
     B.slab("horse_mane", (-1.68, 1.22), (n1.y + 0.1, n1.z + 0.08), 0.06, 0.16)  # mane
     B.box("delman_red", (0, -1.25, 1.345), (0.4, 0.4, 0.04))                 # saddle pad
     B.cyl("iron_dark", (0, -1.72, 1.2), 0.24, 0.07, axis="y", segs=8, rot=(35, 0, 0))  # collar
@@ -414,12 +420,13 @@ def becak(A):
     B.limb("blue", (0, 0.0, 0.42), bb, 0.025, segs=5)                         # down tube
     B.limb("blue", (0, 0.05, 0.8), (0, 0.53, 0.82), 0.025, segs=5)            # top tube
     B.limb("blue", bb, (0, 0.55, 0.94), 0.025, segs=5)                        # seat tube
+    Cr = A.part("crank", pivot=bb)
     for sx in (-1, 1):
         B.limb("blue", (sx * 0.04, 0.42, 0.3), (sx * 0.06, yr, r), 0.015, segs=4)
         B.limb("blue", (sx * 0.03, 0.53, 0.82), (sx * 0.06, yr, r), 0.015, segs=4)
-        B.limb("black", (sx * 0.08, 0.42, 0.3), (sx * 0.08, 0.42 + sx * 0.11, 0.3 - sx * 0.09), 0.012, segs=4)
-        B.box("black", (sx * 0.13, 0.42 + sx * 0.11, 0.3 - sx * 0.09), (0.1, 0.07, 0.02))
-    B.cyl("chrome", (-0.055, 0.42, 0.3), 0.09, 0.012, axis="x", segs=8)       # chainring
+        Cr.limb("black", (sx * 0.08, 0.42, 0.3), (sx * 0.08, 0.42 + sx * 0.11, 0.3 - sx * 0.09), 0.012, segs=4)
+        Cr.box("black", (sx * 0.13, 0.42 + sx * 0.11, 0.3 - sx * 0.09), (0.1, 0.07, 0.02))
+    Cr.cyl("chrome", (-0.055, 0.42, 0.3), 0.09, 0.012, axis="x", segs=10)      # spinning chainring
     B.tbox("seat_black", (0, 0.6, 0.97), (0.22, 0.3, 0.07), top=(0.8, 0.9))   # saddle
     B.box("yellow", (0, yr + 0.02, r * 2 + 0.03), (0.07, 0.5, 0.02))          # rear mudguard
     A.spoked_wheel("wheel_fl", (0.45, yf, r), r, 0.05, rim="rubber", spoke="chrome", n=4)
@@ -438,7 +445,7 @@ def bemo(A):
     B.box(paint, (0, -0.31, 0.785), (W, 0.58, 0.33))                          # cab lower half
     B.prism(paint, [(-0.65, -0.6), (-0.62, -1.2), (-0.45, -1.4), (0.45, -1.4), (0.62, -1.2), (0.65, -0.6)],
             0.5, x=0.7, plane="xy")                                           # nose above the wheel
-    greenhouse(B, "white", (-1.17, 0.95), (-0.9, 1.6), (-0.04, 1.6), (-0.02, 0.95), 1.2, 1.08)
+    greenhouse(A, B, "white", (-1.17, 0.95), (-0.9, 1.6), (-0.04, 1.6), (-0.02, 0.95), 1.2, 1.08)
     # passenger box: low sides, side benches, roof on posts, open back
     for sx in (-1, 1):
         B.box(paint, (sx * (W / 2 - 0.02), 0.665, 0.885), (0.04, 1.37, 0.53))
@@ -473,7 +480,7 @@ def truk(A):
     yf, yr = -1.78, 1.45
     cab, bed = "truck_yellow", "truck_green"
     B.prism(cab, [(-2.55, 0.5), (-2.55, 1.22), (-2.45, 1.38), (-1.12, 1.38), (-1.12, 0.5)], W)
-    greenhouse(B, cab, (-2.43, 1.38), (-2.23, 2.12), (-1.22, 2.12), (-1.14, 1.38), W - 0.02, W - 0.2)
+    greenhouse(A, B, cab, (-2.43, 1.38), (-2.23, 2.12), (-1.22, 2.12), (-1.14, 1.38), W - 0.02, W - 0.2)
     lights(B, W, -2.55, 2.55, z=0.92, zr=0.86)
     mirrors(B, W, -2.25, 1.65)
     B.box(cab, (0, -2.2, 2.19), (W - 0.3, 0.3, 0.05), rot=(-12, 0, 0))        # sun visor
@@ -517,7 +524,7 @@ def sedan(A):
     paint = "taxi_blue"
     B.prism(paint, [(-2.12, 0.28), (-2.12, 0.6), (-2.02, 0.72), (-0.95, 0.86), (1.35, 0.88),
                     (2.06, 0.84), (2.12, 0.72), (2.12, 0.28)], W)
-    greenhouse(B, paint, (-0.92, 0.86), (-0.3, 1.3), (0.8, 1.3), (1.38, 0.88),
+    greenhouse(A, B, paint, (-0.92, 0.86), (-0.3, 1.3), (0.8, 1.3), (1.38, 0.88),
                W - 0.02, W - 0.3, pillars=(0.25,))
     lights(B, W, -2.12, 2.12, z=0.52, zr=0.6)
     mirrors(B, W, -0.75, 0.95)

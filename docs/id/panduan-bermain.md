@@ -97,7 +97,7 @@ Yang tidak persis: Puncak Pass dan Telaga Warna yang asli berada sekitar 2 km di
 
 ![Peta kota](../images/peta-kota.png)
 
-Tempat yang bisa didatangi dan dituju dengan ojek antara lain Istana Bogor, museum (Zoologi, PETA, Tanah dan Pertanian), mal (Botani Square, Bogor Trade Mall, Yogya Bogor Junction, Ramayana, Plaza Jambu Dua, Ekalokasari, Lotte Mart, Bogor Great Mall), Lawang Suryakencana, Air Mancur, Lapangan Sempur, GOR Pajajaran, Stasiun Bogor, dan Terminal Baranangsiang. Semuanya berpapan nama. Istana Bogor, ketiga museum, Balai Kota, Katedral, Masjid Raya, dan Lawang Suryakencana punya bangunan sendiri; mal masih berupa gedung kotak.
+Tempat yang bisa didatangi dan dituju dengan ojek antara lain Istana Bogor, museum (Zoologi, PETA, Tanah dan Pertanian), mal (Botani Square, Bogor Trade Mall, Yogya Bogor Junction, Ramayana, Plaza Jambu Dua, Ekalokasari, Lotte Mart, Bogor Great Mall), Lawang Suryakencana, Air Mancur, Lapangan Sempur, GOR Pajajaran, Stasiun Bogor, Rektorat IPB, dan Terminal Baranangsiang. Semuanya berpapan nama; Tugu Kujang + Tepas Salapan, Stasiun Bogor, Botani Square, BTM, Terminal Baranangsiang, Air Mancur, Rektorat IPB, Istana Bogor, ketiga museum, Balai Kota, Katedral, Masjid Raya, dan Lawang Suryakencana punya model PBR sendiri.
 
 ![Stasiun Bogor](../images/stasiun.png)
 
@@ -111,7 +111,7 @@ Kendaraan lain tidak saling menembus: mereka mengantre, menyalip angkot yang nge
 
 ![Warga jalanan](../images/warga-badut.png)
 
-Di antara warga ada pedagang kaki lima berpikulan, polisi, PNS berseragam khaki (pagi dan sore), badut (siang), pengamen, dan anak punk (sore sampai malam). Polisi, badut, pengamen, dan anak punk lebih banyak berdiri daripada berjalan.
+Penempatan dan jenis warga kini menyesuaikan lokasi (PNS di Balai Kota, mahasiswa di IPB, pedagang/PKL di Pasar Anyar & Suryakencana, anak sekolah saat jam masuk/pulang, pekerja/ojol di stasiun & terminal), waktu, dan cuaca (warga membuka payung atau berteduh saat hujan deras). Pengecualiannya: hewan serta karakter unik penambah warna (badut, pengamen, dan anak punk) tetap meramaikan suasana kota di segala cuaca dan waktu. Polisi, badut, pengamen, dan anak punk lebih banyak berdiri daripada berjalan.
 
 ![Merpati](../images/burung-terbang.png)
 

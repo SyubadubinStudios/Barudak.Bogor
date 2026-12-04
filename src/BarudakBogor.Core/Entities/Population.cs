@@ -37,6 +37,23 @@ public enum PedestrianState
     Shelter,
 }
 
+public enum LocationZone
+{
+    General,
+    Civic,
+    Transit,
+    School,
+    Campus,
+    Market,
+    Culinary,
+    Mall,
+    Worship,
+    ParkLandmark,
+    Highland,
+    Hangout,
+    Kampung,
+}
+
 /// <summary>A walker on the kerb. Pedestrians follow road edges and jump clear of vehicles.</summary>
 public sealed class Pedestrian
 {
@@ -274,41 +291,224 @@ public sealed class Population
     };
 
     /// <summary>
+    /// Colorful street characters (clowns, buskers, punk kids) whose purpose is to add playful
+    /// Bogor charm to the game; unlike realistic commuters, students, or officials, they stay
+    /// lively regardless of weather, time of day, or strict location zoning.
+    /// </summary>
+    public static bool IsColorfulNpc(NpcKind kind) => kind is NpcKind.Badut or NpcKind.Pengamen or NpcKind.AnakPunk;
+
+    /// <summary>
+    /// Classifies a world point into a Bogotá-like Bogor activity zone using nearby POIs first
+    /// (e.g. Balai Kota, Stasiun Bogor, Pasar Anyar, Kampus IPB, Sekolah Bina Insani, malls, parks)
+    /// and falling back to district and land-use semantics.
+    /// </summary>
+    public LocationZone LocationZoneAt(Vector2 point)
+    {
+        LocationZone? nearestZone = null;
+        float bestDistSq = float.MaxValue;
+        foreach (Poi poi in _map.Pois)
+        {
+            (LocationZone zone, float radius) = ClassifyPoi(poi.Id);
+            float d2 = Vector2.DistanceSquared(point, poi.Position);
+            if (d2 <= radius * radius && d2 < bestDistSq)
+            {
+                bestDistSq = d2;
+                nearestZone = zone;
+            }
+        }
+
+        if (nearestZone is { } found)
+        {
+            return found;
+        }
+
+        if (_map.DistrictAt(point) is { } district)
+        {
+            return district.Id switch
+            {
+                DistrictId.SuryaKencana => LocationZone.Culinary,
+                DistrictId.PasarAnyar => LocationZone.Market,
+                DistrictId.Dramaga => LocationZone.Campus,
+                DistrictId.KebunRaya => LocationZone.ParkLandmark,
+                DistrictId.Puncak => LocationZone.Highland,
+                DistrictId.GangSelot or DistrictId.Empang => LocationZone.Kampung,
+                _ => district.Use switch
+                {
+                    LandUse.Pasar => LocationZone.Market,
+                    LandUse.Kampus => LocationZone.Campus,
+                    LandUse.Taman => LocationZone.ParkLandmark,
+                    LandUse.Villa or LandUse.KebunTeh => LocationZone.Highland,
+                    LandUse.Kampung or LandUse.Gang => LocationZone.Kampung,
+                    _ => LocationZone.General,
+                },
+            };
+        }
+
+        return _map.LandUseAt(point) switch
+        {
+            LandUse.Villa or LandUse.KebunTeh or LandUse.Hutan => LocationZone.Highland,
+            LandUse.Taman => LocationZone.ParkLandmark,
+            LandUse.Kampung or LandUse.Gang => LocationZone.Kampung,
+            _ => LocationZone.General,
+        };
+    }
+
+    private static (LocationZone Zone, float Radius) ClassifyPoi(PoiId id) => id switch
+    {
+        PoiId.BalaiKota or PoiId.IstanaBogor or PoiId.MuseumPeta or PoiId.MuseumTanah or PoiId.MuseumZoologi
+            => (LocationZone.Civic, 220f),
+        PoiId.StasiunBogor or PoiId.TerminalBaranangsiang or PoiId.TerminalDramaga
+            => (LocationZone.Transit, 230f),
+        PoiId.SekolahBinaInsani or PoiId.LapanganStm
+            => (LocationZone.School, 220f),
+        PoiId.KampusIpb
+            => (LocationZone.Campus, 260f),
+        PoiId.PasarAnyar or PoiId.PasarBogor
+            => (LocationZone.Market, 220f),
+        PoiId.SuryaKencana or PoiId.WarungBandrek
+            => (LocationZone.Culinary, 210f),
+        PoiId.BotaniSquare or PoiId.BogorTradeMall or PoiId.YogyaJunction or PoiId.PlazaJambuDua
+            or PoiId.Ramayana or PoiId.Ekalokasari or PoiId.LotteMart or PoiId.BogorGreatMall
+            => (LocationZone.Mall, 210f),
+        PoiId.MasjidRaya or PoiId.Katedral
+            => (LocationZone.Worship, 165f),
+        PoiId.TuguKujang or PoiId.GerbangKebunRaya or PoiId.IstanaRusa or PoiId.LapanganSempur
+            or PoiId.AlunAlun or PoiId.TamanKencana or PoiId.GorPajajaran or PoiId.AirMancur
+            or PoiId.LapanganBadminton or PoiId.SituGede or PoiId.BendungKatulampa
+            => (LocationZone.ParkLandmark, 175f),
+        PoiId.PuncakPass or PoiId.KebunTeh or PoiId.VillaMisterius or PoiId.Ciawi
+            => (LocationZone.Highland, 220f),
+        PoiId.Karaoke or PoiId.SirkuitSentul or PoiId.JalanBaru
+            => (LocationZone.Hangout, 180f),
+        _ => (LocationZone.Kampung, 160f),
+    };
+
+    /// <summary>
+    /// Location-specific crowd multiplier by hour: civic offices peak 07:00–16:30, malls open
+    /// late morning through evening, schools surge at drop-off/dismissal, Suryakencana peaks at
+    /// morning breakfast and evening street-food hours, and transit hubs surge at commuter rush.
+    /// </summary>
+    public static float LocationCrowdFactor(LocationZone zone, float hours) => zone switch
+    {
+        LocationZone.Civic => hours switch
+        {
+            >= 6.5f and < 9f => 1.3f,
+            >= 9f and < 16.5f => 1.15f,
+            >= 16.5f and < 18.5f => 1.25f,
+            >= 18.5f and < 21.5f => 0.55f,
+            _ => 0.35f,
+        },
+        LocationZone.Transit => hours switch
+        {
+            >= 5.5f and < 9.5f => 1.4f,
+            >= 9.5f and < 16f => 1.05f,
+            >= 16f and < 20.5f => 1.42f,
+            >= 20.5f and < 23f => 0.85f,
+            _ => 0.45f,
+        },
+        LocationZone.School => hours switch
+        {
+            >= 6f and < 7.75f => 1.42f,
+            >= 7.75f and < 12.25f => 0.65f,
+            >= 12.25f and < 15.25f => 1.45f,
+            >= 15.25f and < 18f => 0.85f,
+            _ => 0.35f,
+        },
+        LocationZone.Campus => hours switch
+        {
+            >= 7f and < 18f => 1.25f,
+            >= 18f and < 21.5f => 0.9f,
+            _ => 0.35f,
+        },
+        LocationZone.Market => hours switch
+        {
+            >= 4.5f and < 11.5f => 1.35f,
+            >= 11.5f and < 17f => 0.95f,
+            >= 17f and < 21f => 0.85f,
+            _ => 0.35f,
+        },
+        LocationZone.Culinary => hours switch
+        {
+            >= 6.5f and < 11f => 1.22f,
+            >= 11f and < 16.5f => 0.95f,
+            >= 16.5f and < 22.5f => 1.38f,
+            _ => 0.42f,
+        },
+        LocationZone.Mall => hours switch
+        {
+            < 9.5f => 0.5f,
+            < 12f => 0.95f,
+            < 21.5f => 1.28f,
+            _ => 0.35f,
+        },
+        LocationZone.Worship => hours switch
+        {
+            >= 4.5f and < 7f => 1.2f,
+            >= 11.5f and < 14f => 1.28f,
+            >= 17.5f and < 20f => 1.25f,
+            >= 7f and < 17.5f => 0.95f,
+            _ => 0.35f,
+        },
+        LocationZone.ParkLandmark => hours switch
+        {
+            >= 6f and < 10f => 1.25f,
+            >= 10f and < 15.5f => 1.12f,
+            >= 15.5f and < 19f => 1.28f,
+            >= 19f and < 22f => 0.85f,
+            _ => 0.45f,
+        },
+        LocationZone.Highland => hours switch
+        {
+            >= 7.5f and < 17.5f => 1.15f,
+            >= 17.5f and < 20.5f => 0.72f,
+            _ => 0.3f,
+        },
+        LocationZone.Hangout => hours switch
+        {
+            >= 17f and < 23.5f => 1.3f,
+            >= 11f and < 17f => 0.95f,
+            _ => 0.5f,
+        },
+        _ => 1f,
+    };
+
+    /// <summary>
     /// How likely a kind of person is to be out at an hour (0 = never, 1 = as usual, above 1 =
-    /// their rush hour). Children are in class through the morning, office workers appear at
-    /// the commute and at lunch, and only ojol riders, traders and the night watch keep late hours.
+    /// their rush hour). Realistic citizens follow Bogor's daily rhythm, while colorful street
+    /// characters (<see cref="IsColorfulNpc"/>) stay lively around the clock to add flavor.
     /// </summary>
     public static float ScheduleFactor(NpcKind kind, float hours) => kind switch
     {
         NpcKind.AnakSd or NpcKind.AnakSekolah => hours switch
         {
-            >= 6f and < 7.5f => 1.6f,
+            >= 6f and < 7.5f => 1.65f,
             >= 7.5f and < 12.5f => 0.04f,
-            >= 12.5f and < 14.5f => 1.6f,
-            >= 14.5f and < 18f => 0.5f,
+            >= 12.5f and < 15f => 1.65f,
+            >= 15f and < 18f => 0.48f,
             _ => 0f,
         },
         NpcKind.Pegawai => hours switch
         {
-            >= 6.5f and < 9f => 1.5f,
-            >= 9f and < 11.5f => 0.4f,
-            >= 11.5f and < 13.5f => 1.2f,
-            >= 13.5f and < 16f => 0.4f,
-            >= 16f and < 19f => 1.5f,
-            >= 19f and < 22f => 0.3f,
+            >= 6.5f and < 9f => 1.55f,
+            >= 9f and < 11.5f => 0.42f,
+            >= 11.5f and < 13.5f => 1.25f,
+            >= 13.5f and < 16f => 0.42f,
+            >= 16f and < 19.5f => 1.55f,
+            >= 19.5f and < 22f => 0.3f,
             _ => 0.03f,
         },
-        NpcKind.Mahasiswa => hours switch { >= 7f and < 22f => 1f, >= 22f => 0.4f, _ => 0.05f },
-        NpcKind.Pedagang => hours is >= 4.5f and < 21f ? 1f : 0.35f,
-        NpcKind.Ibu => hours switch { >= 5f and < 11f => 1.4f, >= 11f and < 18f => 0.9f, >= 18f and < 21f => 0.5f, _ => 0.04f },
-        NpcKind.Bapak => hours is >= 5f and < 22f ? 1f : 0.5f,
-        NpcKind.Ojol => hours is >= 19f or < 5f ? 1.3f : 1f,
-        NpcKind.Pns => hours switch { >= 6.5f and < 8.5f => 1.5f, >= 8.5f and < 15.5f => 0.6f, >= 15.5f and < 17.5f => 1.5f, _ => 0f },
-        NpcKind.Polisi => hours is >= 6f and < 20f ? 1f : 0.25f,
-        NpcKind.Pkl => hours is >= 5f and < 20f ? 1f : 0.15f,
-        NpcKind.Badut => hours is >= 9f and < 18f ? 1f : 0f,
-        NpcKind.Pengamen => hours is >= 8f and < 23f ? 1f : 0.2f,
-        NpcKind.AnakPunk => hours switch { >= 15f or < 2f => 1.3f, >= 10f and < 15f => 0.5f, _ => 0.1f },
+        NpcKind.Mahasiswa => hours switch { >= 7f and < 21.5f => 1.1f, >= 21.5f => 0.42f, _ => 0.05f },
+        NpcKind.Pedagang => hours is >= 4.5f and < 21.5f ? 1.08f : 0.32f,
+        NpcKind.Ibu => hours switch { >= 5f and < 11f => 1.45f, >= 11f and < 18f => 0.9f, >= 18f and < 21f => 0.52f, _ => 0.04f },
+        NpcKind.Bapak => hours is >= 5f and < 22f ? 1f : 0.48f,
+        NpcKind.Ojol => hours is >= 19f or < 5f ? 1.35f : 1f,
+        NpcKind.Pns => hours switch { >= 6.5f and < 8.5f => 1.6f, >= 8.5f and < 15.5f => 0.7f, >= 15.5f and < 17.5f => 1.6f, _ => 0f },
+        NpcKind.Polisi => hours is >= 6f and < 20.5f ? 1.05f : 0.3f,
+        NpcKind.Pkl => hours is >= 5f and < 22f ? 1.05f : 0.18f,
+        // Colorful flavor NPCs remain lively day and night to keep Bogor playful and vibrant.
+        NpcKind.Badut => hours is >= 7f and < 22f ? 1f : 0.65f,
+        NpcKind.Pengamen => hours is >= 7f and < 23f ? 1f : 0.7f,
+        NpcKind.AnakPunk => hours is >= 14f or < 3f ? 1.25f : 0.75f,
         _ => hours is >= 5f and < 22f ? 1f : 0.5f,
     };
 
@@ -381,32 +581,45 @@ public sealed class Population
     }
 
     /// <summary>
-    /// Role-specific weather sensitivity: buskers, clowns, and schoolchildren stay indoors in
-    /// heavy rain, while ojol riders, police, and drivers keep working.
+    /// Role-specific weather sensitivity: realistic citizens (schoolchildren, civil servants,
+    /// shoppers, street hawkers) stay indoors during heavy Bogor storms while ojol, police and
+    /// drivers keep working. Colorful flavor NPCs (<see cref="IsColorfulNpc"/>) are exempted so
+    /// clowns, buskers and punk kids keep brightening the town in every weather.
     /// </summary>
-    public static float WeatherRoleFactor(NpcKind kind, WeatherKind weather) => weather switch
+    public static float WeatherRoleFactor(NpcKind kind, WeatherKind weather)
     {
-        WeatherKind.HujanDeras or WeatherKind.BadaiPetir => kind switch
+        if (IsColorfulNpc(kind))
         {
-            NpcKind.Badut => 0f,
-            NpcKind.Pengamen => 0.08f,
-            NpcKind.AnakSd or NpcKind.AnakSekolah => 0.12f,
-            NpcKind.Pns => 0.2f,
-            NpcKind.Pkl => 0.25f,
-            NpcKind.Ojol => 1.15f,
-            NpcKind.Polisi => 0.85f,
-            NpcKind.Sopir => 0.9f,
-            _ => 0.45f,
-        },
-        WeatherKind.HujanSedang => kind switch
+            return 1f;
+        }
+
+        return weather switch
         {
-            NpcKind.Badut => 0.15f,
-            NpcKind.Pengamen => 0.35f,
-            NpcKind.Ojol => 1.1f,
-            _ => 0.75f,
-        },
-        _ => 1f,
-    };
+            WeatherKind.HujanDeras or WeatherKind.BadaiPetir => kind switch
+            {
+                NpcKind.AnakSd or NpcKind.AnakSekolah => 0.08f,
+                NpcKind.Pns => 0.18f,
+                NpcKind.Pkl => 0.22f,
+                NpcKind.Ibu => 0.25f,
+                NpcKind.Pedagang or NpcKind.Mahasiswa => 0.35f,
+                NpcKind.Pegawai or NpcKind.Bapak => 0.42f,
+                NpcKind.Polisi => 0.9f,
+                NpcKind.Sopir => 0.95f,
+                NpcKind.Ojol => 1.2f,
+                _ => 0.45f,
+            },
+            WeatherKind.HujanSedang => kind switch
+            {
+                NpcKind.AnakSd or NpcKind.AnakSekolah => 0.35f,
+                NpcKind.Pns or NpcKind.Ibu or NpcKind.Pkl => 0.55f,
+                NpcKind.Polisi or NpcKind.Sopir => 0.95f,
+                NpcKind.Ojol => 1.15f,
+                _ => 0.72f,
+            },
+            WeatherKind.Gerimis => kind == NpcKind.Ojol ? 1.05f : 0.92f,
+            _ => 1f,
+        };
+    }
 
     /// <summary>Traffic density multiplier by time of day (Bogor commuter rush hours) and weather.</summary>
     public static float TrafficFactor(float hours, WeatherKind weather, float fog)
@@ -470,27 +683,31 @@ public sealed class Population
     private void Spawn(Vector2 focus, Vector2 facing, GameClock clock, WeatherSystem weather)
     {
         LandUse use = _map.LandUseAt(focus);
+        LocationZone placeZone = LocationZoneAt(focus);
         bool blackedOut = weather.IsBlackedOut(focus);
         float fog = weather.FogAt(_map.Terrain.HeightAt(focus), clock.Hours);
-        float timeCrowd = CrowdFactor(clock.Hours, use);
+        float timeCrowd = CrowdFactor(clock.Hours, use) * LocationCrowdFactor(placeZone, clock.Hours);
         float weatherCrowd = WeatherCrowdFactor(weather.Kind, weather.Rain, blackedOut);
+        float mistCrowd = placeZone == LocationZone.Highland ? 1f - (0.35f * MathUtil.Saturate(fog)) : 1f - (0.1f * MathUtil.Saturate(fog));
         int wantedPeople = Math.Min((int)(62 * Density), (int)(use switch
         {
             LandUse.Pasar => 60,
             LandUse.Kota => 48,
-            LandUse.Gang or LandUse.Kampus => 36,
+            LandUse.Gang or LandUse.Kampus => 38,
             LandUse.Kampung => 34,
-            LandUse.Modern or LandUse.Taman => 18,
-            LandUse.Villa => 10,
+            LandUse.Modern or LandUse.Taman => 22,
+            LandUse.Villa => 12,
             _ => 5,
-        } * timeCrowd * weatherCrowd * Density));
+        } * timeCrowd * weatherCrowd * mistCrowd * Density));
+        float locationTraffic = Math.Clamp(LocationCrowdFactor(placeZone, clock.Hours), 0.72f, 1.25f);
         int wantedCars = Math.Min((int)(20 * Density), (int)(use switch
         {
             LandUse.Kota or LandUse.Pasar => 18,
             LandUse.Kampus or LandUse.Modern or LandUse.Kampung => 13,
             LandUse.Gang => 6,
             _ => 9,
-        } * TrafficFactor(clock.Hours, weather.Kind, fog) * Density));
+        } * TrafficFactor(clock.Hours, weather.Kind, fog) * locationTraffic * Density));
+        // Animals stay lively across weather and hours to keep Bogor vibrant and full of character.
         int wantedStrays = (int)(use switch
         {
             LandUse.Kampung or LandUse.Gang => 9,
@@ -499,7 +716,7 @@ public sealed class Population
             LandUse.Sawah => 4,
             LandUse.Kampus or LandUse.Modern => 3,
             _ => 0,
-        } * (weather.Rain > 0.45f ? 0.35f : 1f) * Density);
+        } * Density);
 
         // A few tries per tick so a busy street fills within seconds of arriving.
         for (int i = 0; i < 4 && _pedestrians.Count < wantedPeople; i++)
@@ -557,39 +774,73 @@ public sealed class Population
         return hit is { } h && Vector2.Distance(h.Point, focus) > nearest ? hit : null;
     }
 
+    private NpcKind DrawRoleForLocation(LocationZone zone, LandUse use, float roll) => zone switch
+    {
+        LocationZone.Civic => roll < 0.34f ? NpcKind.Pns : roll < 0.56f ? NpcKind.Pegawai : roll < 0.70f ? NpcKind.Polisi
+            : roll < 0.82f ? NpcKind.Bapak : roll < 0.92f ? NpcKind.Ibu : NpcKind.Mahasiswa,
+        LocationZone.Transit => roll < 0.22f ? NpcKind.Sopir : roll < 0.40f ? NpcKind.Ojol : roll < 0.58f ? NpcKind.Pegawai
+            : roll < 0.72f ? NpcKind.Pkl : roll < 0.84f ? NpcKind.Bapak : roll < 0.92f ? NpcKind.Ibu : roll < 0.97f ? NpcKind.Polisi : NpcKind.Pns,
+        LocationZone.School => roll < 0.34f ? NpcKind.AnakSekolah : roll < 0.62f ? NpcKind.AnakSd : roll < 0.78f ? NpcKind.Ibu
+            : roll < 0.88f ? NpcKind.Pkl : roll < 0.96f ? NpcKind.Ojol : NpcKind.Bapak,
+        LocationZone.Campus => roll < 0.56f ? NpcKind.Mahasiswa : roll < 0.70f ? NpcKind.Ojol : roll < 0.82f ? NpcKind.Pkl
+            : roll < 0.90f ? NpcKind.Pedagang : roll < 0.95f ? NpcKind.Pegawai : NpcKind.Bapak,
+        LocationZone.Market => roll < 0.34f ? NpcKind.Pedagang : roll < 0.54f ? NpcKind.Ibu : roll < 0.72f ? NpcKind.Pkl
+            : roll < 0.84f ? NpcKind.Bapak : roll < 0.93f ? NpcKind.Sopir : NpcKind.Ojol,
+        LocationZone.Culinary => roll < 0.28f ? NpcKind.Pedagang : roll < 0.50f ? NpcKind.Pkl : roll < 0.66f ? NpcKind.Bapak
+            : roll < 0.82f ? NpcKind.Ibu : roll < 0.92f ? NpcKind.Mahasiswa : NpcKind.Ojol,
+        LocationZone.Mall => roll < 0.22f ? NpcKind.Ibu : roll < 0.42f ? NpcKind.Mahasiswa : roll < 0.60f ? NpcKind.Pegawai
+            : roll < 0.76f ? NpcKind.Bapak : roll < 0.90f ? NpcKind.Ojol : roll < 0.96f ? NpcKind.Pkl : NpcKind.Polisi,
+        LocationZone.Worship => roll < 0.28f ? NpcKind.Bapak : roll < 0.56f ? NpcKind.Ibu : roll < 0.70f ? NpcKind.AnakSd
+            : roll < 0.82f ? NpcKind.Pkl : roll < 0.92f ? NpcKind.Pedagang : NpcKind.Ojol,
+        LocationZone.ParkLandmark => roll < 0.18f ? NpcKind.Bapak : roll < 0.36f ? NpcKind.Ibu : roll < 0.52f ? NpcKind.Mahasiswa
+            : roll < 0.66f ? NpcKind.Pkl : roll < 0.76f ? NpcKind.Polisi : roll < 0.85f ? NpcKind.Pns : roll < 0.93f ? NpcKind.AnakSd : NpcKind.Ojol,
+        LocationZone.Highland => roll < 0.26f ? NpcKind.Pedagang : roll < 0.46f ? NpcKind.Pkl : roll < 0.66f ? NpcKind.Bapak
+            : roll < 0.84f ? NpcKind.Ibu : roll < 0.93f ? NpcKind.Sopir : NpcKind.Ojol,
+        LocationZone.Hangout => roll < 0.24f ? NpcKind.Mahasiswa : roll < 0.46f ? NpcKind.Ojol : roll < 0.66f ? NpcKind.Bapak
+            : roll < 0.82f ? NpcKind.Pegawai : roll < 0.92f ? NpcKind.Pkl : NpcKind.Sopir,
+        LocationZone.Kampung => roll < 0.26f ? NpcKind.Ibu : roll < 0.50f ? NpcKind.Bapak : roll < 0.66f ? NpcKind.AnakSd
+            : roll < 0.80f ? NpcKind.Pedagang : roll < 0.90f ? NpcKind.Pkl : NpcKind.Ojol,
+        _ => use switch
+        {
+            LandUse.Kampus => roll < 0.5f ? NpcKind.Mahasiswa : roll < 0.65f ? NpcKind.Ojol : roll < 0.78f ? NpcKind.Pedagang : roll < 0.9f ? NpcKind.Bapak : NpcKind.Ibu,
+            LandUse.Pasar => roll < 0.34f ? NpcKind.Pedagang : roll < 0.60f ? NpcKind.Ibu : roll < 0.78f ? NpcKind.Bapak : roll < 0.9f ? NpcKind.Sopir : NpcKind.Pkl,
+            LandUse.Kota or LandUse.Modern => roll < 0.22f ? NpcKind.Pegawai : roll < 0.38f ? NpcKind.Bapak : roll < 0.54f ? NpcKind.Ibu
+                : roll < 0.66f ? NpcKind.Mahasiswa : roll < 0.78f ? NpcKind.Ojol : roll < 0.88f ? NpcKind.Pns : roll < 0.95f ? NpcKind.Polisi : NpcKind.Pkl,
+            _ => roll < 0.26f ? NpcKind.Bapak : roll < 0.52f ? NpcKind.Ibu : roll < 0.70f ? NpcKind.Pedagang : roll < 0.82f ? NpcKind.AnakSd : roll < 0.92f ? NpcKind.Sopir : NpcKind.Ojol,
+        },
+    };
+
     private void SpawnPedestrian(RoadHit hit, GameClock clock, WeatherSystem weather)
     {
         LandUse use = _map.LandUseAt(hit.Point);
-        bool schoolRun = clock.Hours is (>= 6f and < 7.5f) or (>= 12.5f and < 14f);
-        // Draw from who lives around here, then keep the draw only if that kind of person is
-        // out at this hour and in this weather; whoever is left is the usual company.
-        NpcKind kind = clock.Hours is >= 5f and < 22f ? NpcKind.Bapak : NpcKind.Ojol;
-        for (int attempt = 0; attempt < 5; attempt++)
+        LocationZone zone = LocationZoneAt(hit.Point);
+        bool schoolRun = clock.Hours is (>= 6f and < 7.5f) or (>= 12.5f and < 14.5f);
+        // Colorful flavor NPCs (clowns, buskers, punk kids) sprinkle across town regardless of
+        // strict zoning, rain, or clock so Bogor always feels playful and alive.
+        float colorfulChance = zone switch
         {
-            float roll = _rng.NextFloat();
-            NpcKind drawn = use switch
+            LocationZone.ParkLandmark or LocationZone.Market or LocationZone.Culinary or LocationZone.Hangout or LocationZone.Mall => 0.14f,
+            LocationZone.Civic or LocationZone.Transit or LocationZone.General => 0.11f,
+            _ => 0.08f,
+        };
+        // Draw from who belongs at this exact location, then keep the draw if that role is out at
+        // this hour and in this weather; colorful NPCs bypass weather/zoning restrictions.
+        NpcKind kind = clock.Hours is >= 5f and < 22f ? NpcKind.Bapak : NpcKind.Ojol;
+        for (int attempt = 0; attempt < 6; attempt++)
+        {
+            NpcKind drawn;
+            if (use is not (LandUse.Hutan or LandUse.Sawah) && _rng.Chance(colorfulChance))
             {
-                LandUse.Kampus => roll < 0.5f ? NpcKind.Mahasiswa : roll < 0.62f ? NpcKind.Ojol : roll < 0.75f ? NpcKind.Pedagang : roll < 0.88f ? NpcKind.Bapak : NpcKind.Ibu,
-                LandUse.Pasar => roll < 0.34f ? NpcKind.Pedagang : roll < 0.62f ? NpcKind.Ibu : roll < 0.8f ? NpcKind.Bapak : roll < 0.9f ? NpcKind.Sopir : NpcKind.AnakSd,
-                LandUse.Kota or LandUse.Modern => roll < 0.2f ? NpcKind.Pegawai : roll < 0.38f ? NpcKind.Bapak : roll < 0.56f ? NpcKind.Ibu
-                    : roll < 0.68f ? NpcKind.Mahasiswa : roll < 0.8f ? NpcKind.Ojol : roll < 0.92f ? NpcKind.Pedagang : NpcKind.AnakSd,
-                _ => roll < 0.26f ? NpcKind.Bapak : roll < 0.52f ? NpcKind.Ibu : roll < 0.7f ? NpcKind.Pedagang : roll < 0.82f ? NpcKind.AnakSd : roll < 0.92f ? NpcKind.Sopir : NpcKind.Ojol,
-            };
-            // Street life on top of the residents: hawkers, buskers, the odd clown, the law.
-            float extra = _rng.NextFloat();
-            drawn = use switch
+                float c = _rng.NextFloat();
+                drawn = c < 0.34f ? NpcKind.Badut : c < 0.69f ? NpcKind.Pengamen : NpcKind.AnakPunk;
+            }
+            else
             {
-                LandUse.Pasar => extra < 0.12f ? NpcKind.Pkl : extra < 0.16f ? NpcKind.Pengamen : extra < 0.19f ? NpcKind.Badut
-                    : extra < 0.21f ? NpcKind.Polisi : drawn,
-                LandUse.Kota or LandUse.Modern => extra < 0.06f ? NpcKind.Pns : extra < 0.1f ? NpcKind.Polisi : extra < 0.14f ? NpcKind.Pengamen
-                    : extra < 0.18f ? NpcKind.AnakPunk : extra < 0.21f ? NpcKind.Badut : extra < 0.26f ? NpcKind.Pkl : drawn,
-                LandUse.Kampus => extra < 0.05f ? NpcKind.Pengamen : extra < 0.1f ? NpcKind.Pkl : extra < 0.13f ? NpcKind.AnakPunk : drawn,
-                LandUse.Kampung or LandUse.Gang => extra < 0.07f ? NpcKind.Pkl : extra < 0.09f ? NpcKind.Pengamen : extra < 0.12f ? NpcKind.AnakPunk : drawn,
-                _ => drawn,
-            };
-            if (schoolRun && _rng.Chance(0.45f))
-            {
-                drawn = _rng.Chance(0.6f) ? NpcKind.AnakSd : NpcKind.AnakSekolah;
+                drawn = DrawRoleForLocation(zone, use, _rng.NextFloat());
+                if (schoolRun && _rng.Chance(zone == LocationZone.School ? 0.68f : 0.42f))
+                {
+                    drawn = _rng.Chance(0.55f) ? NpcKind.AnakSd : NpcKind.AnakSekolah;
+                }
             }
 
             float likelihood = ScheduleFactor(drawn, clock.Hours) * WeatherRoleFactor(drawn, weather.Kind);
@@ -610,13 +861,14 @@ public sealed class Population
             Direction = _rng.Chance(0.5f) ? 1 : -1,
             Side = _rng.Chance(0.5f) ? 1f : -1f,
             Speed = _rng.Range(1.1f, 1.6f),
-            // Ojol riders wear a raincoat instead; children mostly forget theirs.
+            // Ojol wear raincoats, colorful street performers stay visible, office/shoppers carry umbrellas.
             CarriesUmbrella = _rng.Chance(kind switch
             {
                 NpcKind.Ojol => 0.08f,
+                NpcKind.Badut or NpcKind.Pengamen or NpcKind.AnakPunk => 0.22f,
                 NpcKind.AnakSd or NpcKind.AnakSekolah => 0.35f,
-                NpcKind.Ibu or NpcKind.Pegawai => 0.8f,
-                _ => 0.55f,
+                NpcKind.Ibu or NpcKind.Pegawai or NpcKind.Pns => 0.8f,
+                _ => 0.56f,
             }),
         };
         PlaceOnKerb(pedestrian);
@@ -1364,8 +1616,11 @@ public sealed class Population
             // Umbrellas go up one by one as the rain sets in, not all on the same frame.
             p.Umbrella = p.CarriesUmbrella && weather.Rain > 0.12f + ((p.Id % 7) * 0.03f);
 
-            // In heavy Bogor downpours, pedestrians without umbrellas step back toward building eaves to shelter (berteduh).
-            bool shouldShelter = weather.Rain > 0.42f && !p.Umbrella && p.Kind is not (NpcKind.Polisi or NpcKind.Ojol);
+            // In heavy Bogor downpours, ordinary pedestrians without umbrellas step back toward
+            // building eaves to shelter (berteduh); police, ojol, and colorful street characters stay out.
+            bool shouldShelter = weather.Rain > 0.42f && !p.Umbrella
+                && p.Kind is not (NpcKind.Polisi or NpcKind.Ojol)
+                && !IsColorfulNpc(p.Kind);
             if (shouldShelter && p.State is PedestrianState.Walk or PedestrianState.Idle && (p.Id % 3) != 0)
             {
                 p.State = PedestrianState.Shelter;

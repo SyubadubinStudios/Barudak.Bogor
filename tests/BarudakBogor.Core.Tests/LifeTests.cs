@@ -112,7 +112,57 @@ public sealed class LifeTests(WorldFixture fixture)
         Assert.Contains(storm.Population.Pedestrians, p => p.State == PedestrianState.Shelter || p.Umbrella);
         Assert.Contains(storm.Population.Traffic, v => v.Spec.Motorised && v.LightsOn);
         Assert.True(Population.CrowdFactor(7f, LandUse.Pasar) > Population.CrowdFactor(23f, LandUse.Pasar));
-        Assert.True(Population.WeatherRoleFactor(NpcKind.Badut, WeatherKind.BadaiPetir) == 0f);
+        // Realistic citizens thin out in heavy storms while colorful flavor NPCs stay lively.
+        Assert.True(Population.WeatherRoleFactor(NpcKind.AnakSekolah, WeatherKind.BadaiPetir) < 0.2f);
+        Assert.True(Population.WeatherRoleFactor(NpcKind.Pns, WeatherKind.BadaiPetir) < 0.25f);
+        Assert.True(Population.IsColorfulNpc(NpcKind.Badut));
+        Assert.Equal(1f, Population.WeatherRoleFactor(NpcKind.Badut, WeatherKind.BadaiPetir));
+        Assert.Equal(1f, Population.WeatherRoleFactor(NpcKind.Pengamen, WeatherKind.BadaiPetir));
+        Assert.Equal(1f, Population.WeatherRoleFactor(NpcKind.AnakPunk, WeatherKind.BadaiPetir));
+    }
+
+    [Fact]
+    public void LocationAwarePlacementMatchesDistrictAndKeepsColorfulLife()
+    {
+        GameSession civic = SessionAt(8f, WeatherKind.Cerah);
+        civic.Player.Teleport(_map, _map[PoiId.BalaiKota].RoadPoint, 0f);
+        Assert.Equal(LocationZone.Civic, civic.Population.LocationZoneAt(_map[PoiId.BalaiKota].Position));
+        Assert.Equal(LocationZone.Campus, civic.Population.LocationZoneAt(_map[PoiId.KampusIpb].Position));
+        Assert.Equal(LocationZone.Market, civic.Population.LocationZoneAt(_map[PoiId.PasarAnyar].Position));
+        Assert.Equal(LocationZone.Mall, civic.Population.LocationZoneAt(_map[PoiId.BotaniSquare].Position));
+        Assert.Equal(LocationZone.School, civic.Population.LocationZoneAt(_map[PoiId.SekolahBinaInsani].Position));
+        Assert.Equal(LocationZone.Transit, civic.Population.LocationZoneAt(_map[PoiId.StasiunBogor].Position));
+        Assert.Equal(LocationZone.Culinary, civic.Population.LocationZoneAt(_map[PoiId.SuryaKencana].Position));
+
+        Assert.True(Population.LocationCrowdFactor(LocationZone.Mall, 15f) > Population.LocationCrowdFactor(LocationZone.Mall, 7f));
+        Assert.True(Population.LocationCrowdFactor(LocationZone.Civic, 8.5f) > Population.LocationCrowdFactor(LocationZone.Civic, 23f));
+        Assert.True(Population.LocationCrowdFactor(LocationZone.Culinary, 19.5f) > Population.LocationCrowdFactor(LocationZone.Culinary, 2f));
+        Assert.True(Population.LocationCrowdFactor(LocationZone.Transit, 7.5f) > Population.LocationCrowdFactor(LocationZone.Transit, 2f));
+
+        Run(civic, 18f);
+        Assert.Contains(civic.Population.Pedestrians, p => p.Kind is NpcKind.Pns or NpcKind.Pegawai or NpcKind.Polisi);
+
+        GameSession campus = SessionAt(10f, WeatherKind.Cerah);
+        campus.Player.Teleport(_map, _map[PoiId.KampusIpb].RoadPoint, 0f);
+        Run(campus, 18f);
+        Assert.Contains(campus.Population.Pedestrians, p => p.Kind == NpcKind.Mahasiswa);
+
+        GameSession market = SessionAt(7.5f, WeatherKind.Cerah);
+        market.Player.Teleport(_map, _map[PoiId.PasarAnyar].RoadPoint, 0f);
+        Run(market, 18f);
+        Assert.Contains(market.Population.Pedestrians, p => p.Kind is NpcKind.Pedagang or NpcKind.Pkl);
+
+        // Colorful NPCs stay active at all hours, and animals stay lively even in a thunderstorm.
+        foreach (NpcKind flavor in (ReadOnlySpan<NpcKind>)[NpcKind.Badut, NpcKind.Pengamen, NpcKind.AnakPunk])
+        {
+            Assert.True(Population.ScheduleFactor(flavor, 2f) >= 0.6f, $"{flavor} should stay active at night");
+            Assert.True(Population.ScheduleFactor(flavor, 14f) >= 0.7f, $"{flavor} should stay active in daytime");
+        }
+
+        GameSession stormAnimals = SessionAt(13f, WeatherKind.BadaiPetir);
+        stormAnimals.Player.Teleport(_map, _map[PoiId.PasarAnyar].RoadPoint, 0f);
+        Run(stormAnimals, 15f);
+        Assert.NotEmpty(stormAnimals.Population.Animals);
     }
 
     [Fact]

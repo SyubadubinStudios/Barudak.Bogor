@@ -97,7 +97,7 @@ What is not exact: the real Puncak Pass and Telaga Warna lie about 2 km beyond t
 
 ![City map](../images/peta-kota.png)
 
-Places you can find and fast-travel to include Bogor Palace, the museums (Zoology, PETA, Soil and Agriculture), the malls (Botani Square, Bogor Trade Mall, Yogya Bogor Junction, Ramayana, Plaza Jambu Dua, Ekalokasari, Lotte Mart, Bogor Great Mall), the Suryakencana gate, the Fountain, Sempur Field, Pajajaran Sports Ground, Bogor Station and Baranangsiang Terminal. All of them carry a name board. Bogor Palace, the three museums, City Hall, the Cathedral, the Grand Mosque and the Suryakencana gate have buildings of their own; the malls are still plain blocks.
+Places you can find and fast-travel to include Bogor Palace, the museums (Zoology, PETA, Soil and Agriculture), the malls (Botani Square, Bogor Trade Mall, Yogya Bogor Junction, Ramayana, Plaza Jambu Dua, Ekalokasari, Lotte Mart, Bogor Great Mall), the Suryakencana gate, the Fountain, Sempur Field, Pajajaran Sports Ground, Bogor Station, IPB Rectorate and Baranangsiang Terminal. All of them carry a name board; Tugu Kujang + Tepas Salapan, Bogor Station, Botani Square, BTM, Baranangsiang Terminal, the Fountain, IPB Rectorate, Bogor Palace, the three museums, City Hall, the Cathedral, the Grand Mosque and the Suryakencana gate all have handcrafted PBR models.
 
 ![Bogor Station](../images/stasiun.png)
 
@@ -111,7 +111,7 @@ Other vehicles do not pass through one another: they queue, go round an angkot t
 
 ![Street people](../images/warga-badut.png)
 
-Among the townsfolk are hawkers with carrying poles, police officers, civil servants in khaki (mornings and late afternoons), clowns (daytime), buskers and punks (afternoon into the night). Police, clowns, buskers and punks stand about more than they walk.
+Townsfolk placement and crowd sizes adapt to real locations (civil servants near City Hall, students around IPB, traders and hawkers at Pasar Anyar & Suryakencana, school rushes, commuters around the station and terminals), time of day, and weather (umbrellas go up and unshielded walkers shelter under shop eaves during downpours). Animals and playful street characters (clowns, buskers and punk kids) are exempted so they keep brightening Bogor in every weather. Police, clowns, buskers and punks stand about more than they walk.
 
 ![Pigeons](../images/burung-terbang.png)
 

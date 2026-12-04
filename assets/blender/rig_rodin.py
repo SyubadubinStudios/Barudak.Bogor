@@ -1,17 +1,13 @@
-"""Cuts Rodin (Hyper3D) characters into the named parts the game animates.
+"""Cuts Rodin (Hyper3D) characters into the named articulated parts the game animates.
 
     blender --background --python assets/blender/rig_rodin.py [-- name ...]
 
-The game has no skeletal animation: it swings named child nodes (leg_l, leg_r, arm_l, arm_r,
-head) around their origins. A generated character is one fused mesh, so this script
-
-  1. decimates it and stands it on the ground at a real-world height,
-  2. slices it at the hips, the neck and (for T-pose characters) the shoulders,
-  3. turns T-pose arms down to hang at the sides,
-  4. puts each part's origin on its joint and exports root > torso > (head, arm_l, arm_r), leg_l, leg_r.
-
-Characters generated in an A-pose keep their arms fused to the torso and only get legs.
-Each part is a single textured primitive, so a whole character costs at most six draw calls.
+Crowd NPCs and mission givers animate via named child parts:
+  - T-pose Rodin characters: root > torso > (head, arm_l > forearm_l, arm_r > forearm_r),
+    leg_l > shin_l, leg_r > shin_r, with smooth joint-filling spheres at shoulders, elbows,
+    knees and neck so bending never opens seams.
+  - A-pose Rodin mission givers: root > torso > head, leg_l > shin_l, leg_r > shin_r,
+    with neck and knee joint spheres so they turn, nod, breathe and walk cleanly.
 """
 import math
 import os
@@ -44,7 +40,7 @@ CHARACTERS = {
     "npc_mang_jagung": ("npc_mang_jagung.glb", 1.67),
 }
 
-TRIANGLES = 2600
+TRIANGLES = 3000
 TEXTURE = 512
 
 
@@ -80,6 +76,8 @@ def load(path, height):
     cy = (min(ys) + max(ys)) / 2
     for v in obj.data.vertices:
         v.co = Vector(((v.co.x - cx) * scale, (v.co.y - cy) * scale, (v.co.z - min(zs)) * scale))
+    for p in obj.data.polygons:
+        p.use_smooth = True
     obj.data.update()
 
     for mat in obj.data.materials:
@@ -89,7 +87,7 @@ def load(path, height):
             for link in list(bsdf.inputs[socket].links):
                 tree.links.remove(link)
         bsdf.inputs["Metallic"].default_value = 0.0
-        bsdf.inputs["Roughness"].default_value = 0.85
+        bsdf.inputs["Roughness"].default_value = 0.78
         used = {l.from_node for l in bsdf.inputs["Base Color"].links}
         for node in list(tree.nodes):
             if node.type == "TEX_IMAGE":
@@ -113,35 +111,31 @@ def piece(source, name, planes):
         result = bmesh.ops.bisect_plane(bm, geom=geom, plane_co=point, plane_no=normal, clear_outer=True, clear_inner=False)
         edges = [e for e in result["geom_cut"] if isinstance(e, bmesh.types.BMEdge)]
         if edges:
-            # Close the cut so a swinging limb never shows a hole.
             bmesh.ops.holes_fill(bm, edges=edges)
     bm.to_mesh(obj.data)
     bm.free()
     return obj
 
 
-def shoulder_ball(torso, body, centre, radius, sample):
-    """Adds a ball to the torso at a shoulder joint, in the colour of the sleeve.
-
-    The arm is a separate part that swings about this point; however it is cut, turning it
-    opens a wedge between its top and the shoulder. The ball fills that wedge from every angle.
-    """
+def joint_ball(target, body, centre, radius, sample):
+    """Adds a smooth joint-filling sphere to target at centre, UV-matched to body near sample."""
     uv_layer = body.data.uv_layers.active
     nearest = min(body.data.vertices, key=lambda v: (v.co - sample).length_squared).index
     uv = next((uv_layer.data[i].uv.copy() for i, loop in enumerate(body.data.loops) if loop.vertex_index == nearest), None) if uv_layer else None
     bm = bmesh.new()
-    bm.from_mesh(torso.data)
+    bm.from_mesh(target.data)
     made = bmesh.ops.create_uvsphere(bm, u_segments=10, v_segments=6, radius=radius)["verts"]
     for v in made:
         v.co += centre
     layer = bm.loops.layers.uv.active
-    if layer is not None and uv is not None:
-        fresh = set(made)
-        for face in bm.faces:
-            if all(v in fresh for v in face.verts):
+    fresh = set(made)
+    for face in bm.faces:
+        if all(v in fresh for v in face.verts):
+            face.smooth = True
+            if layer is not None and uv is not None:
                 for loop in face.loops:
                     loop[layer].uv = uv
-    bm.to_mesh(torso.data)
+    bm.to_mesh(target.data)
     bm.free()
 
 
@@ -162,38 +156,75 @@ def set_origin(obj, pivot):
     obj.location = pivot
 
 
+def detect_neck(body, h, min_z=0.81, max_z=0.89):
+    best, neck = 1e9, 0.85 * h
+    for i in range(14):
+        z = (min_z + (max_z - min_z) * i / 13.0) * h
+        xs = [v.co.x for v in body.data.vertices if abs(v.co.z - z) < 0.012 * h and abs(v.co.x) < 0.18 * h]
+        if len(xs) > 3 and max(xs) - min(xs) < best:
+            best, neck = max(xs) - min(xs), z
+    return neck
+
+
+def has_skirt(body, h, hip):
+    """True when continuous cloth spans the midline in the mid-thigh zone (long tunic/dress/sarong)."""
+    mid = [v.co for v in body.data.vertices if abs(v.co.x) < 0.022 * h and 0.25 * h < v.co.z < 0.36 * h]
+    return len(mid) >= 14
+
+
 def rig(name, source_file, height):
     body, span = load(os.path.join(SRC, source_file), height)
     h = height
     tpose = span > 0.8 * h
-    hip = 0.47 * h
+    skirt = has_skirt(body, h, 0.47 * h)
+    hip = 0.44 * h if skirt else 0.47 * h
+    knee = 0.25 * h
     X, Y, Z = Vector((1, 0, 0)), Vector((0, 1, 0)), Vector((0, 0, 1))
 
     root = bpy.data.objects.new(name, None)
     bpy.context.scene.collection.objects.link(root)
     parts = []
 
-    leg_l = piece(body, "leg_l", [(Vector((0, 0, hip)), Z), (Vector((0, 0, 0)), -X)])
-    leg_r = piece(body, "leg_r", [(Vector((0, 0, hip)), Z), (Vector((0, 0, 0)), X)])
-    set_origin(leg_l, Vector((0.05 * h, 0, hip)))
-    set_origin(leg_r, Vector((-0.05 * h, 0, hip)))
+    # Legs with articulated knees (leg_l > shin_l, leg_r > shin_r) for natural walking stride.
+    legs = []
+    for side, tag in ((1, "l"), (-1, "r")):
+        hip_p = Vector((side * 0.055 * h, 0, hip))
+        knee_p = Vector((side * 0.055 * h, 0, knee))
+        thigh = piece(body, "leg_" + tag, [
+            (Vector((0, 0, hip)), Z),
+            (Vector((0, 0, knee)), -Z),
+            (Vector((0, 0, 0)), -side * X),
+        ])
+        shin = piece(body, "shin_" + tag, [
+            (Vector((0, 0, knee)), Z),
+            (Vector((0, 0, 0)), -side * X),
+        ])
+        knee_verts = [v.co for v in body.data.vertices if side * v.co.x > 0.01 * h and abs(v.co.z - knee) < 0.025 * h]
+        if knee_verts:
+            kx = sum(v.x for v in knee_verts) / len(knee_verts)
+            ky = sum(v.y for v in knee_verts) / len(knee_verts)
+            wx = max(v.x for v in knee_verts) - min(v.x for v in knee_verts)
+            wy = max(v.y for v in knee_verts) - min(v.y for v in knee_verts)
+            kr = min(max(min(wx, wy) * 0.36, 0.024 * h), 0.04 * h)
+            knee_p = Vector((kx, ky, knee))
+            joint_ball(thigh, body, knee_p, kr, knee_p)
+        set_origin(thigh, hip_p)
+        set_origin(shin, knee_p)
+        shin.parent = thigh
+        shin.location = knee_p - hip_p
+        thigh.parent = root
+        legs.extend([thigh, shin])
 
     if tpose:
-        # The neck is the narrowest slice between the chin and the shoulders.
-        best, neck = 1e9, 0.86 * h
-        for i in range(12):
-            z = (0.82 + 0.008 * i) * h
-            xs = [v.co.x for v in body.data.vertices if abs(v.co.z - z) < 0.012 * h and abs(v.co.x) < 0.2 * h]
-            if len(xs) > 3 and max(xs) - min(xs) < best:
-                best, neck = max(xs) - min(xs), z
+        neck = detect_neck(body, h)
         arm_verts = [v.co for v in body.data.vertices if abs(v.co.x) > 0.3 * h]
         arm_z = sum(v.z for v in arm_verts) / max(len(arm_verts), 1)
         arm_y = sum(v.y for v in arm_verts) / max(len(arm_verts), 1)
         neck = max(neck, arm_z + 0.045 * h)
         shoulder = 0.118 * h
         torso_edge = shoulder + 0.012 * h
-        # The arms of a generated T-pose slope down to the hands, so the joint is measured at the
-        # shoulder itself, not at the average height of the arm.
+        tip = max(abs(v.co.x) for v in body.data.vertices)
+        elbow = shoulder + 0.45 * (tip - shoulder)
         joint = [v.co for v in body.data.vertices if shoulder < abs(v.co.x) < shoulder + 0.07 * h and v.co.z > 0.6 * h]
         if joint:
             sh_top = max(v.z for v in joint)
@@ -201,65 +232,100 @@ def rig(name, source_file, height):
             sh_y = sum(v.y for v in joint) / len(joint)
         else:
             sh_top, sh_z, sh_y = arm_z + 0.04 * h, arm_z, arm_y
+        hand_verts = [v.co for v in body.data.vertices if abs(v.co.x) > tip - 0.06 * h]
+        hand_z = sum(v.z for v in hand_verts) / max(len(hand_verts), 1)
+        elbow_z = sh_z + 0.45 * (hand_z - sh_z)
         cap = sh_top + 0.012 * h
 
         torso = piece(body, "torso", [(Vector((0, 0, hip)), -Z), (Vector((0, 0, neck)), Z),
                                       (Vector((torso_edge, 0, 0)), X), (Vector((-torso_edge, 0, 0)), -X)])
         if cap > neck + 0.005 * h:
-            # Where the top of the sleeves stands above the neck line, that slice belongs to the
-            # arms: the head only takes what lies between the shoulders there.
             head = join(piece(body, "head", [(Vector((0, 0, cap)), -Z)]),
                         piece(body, "head_low", [(Vector((0, 0, neck)), -Z), (Vector((0, 0, cap)), Z),
                                                  (Vector((torso_edge, 0, 0)), X), (Vector((-torso_edge, 0, 0)), -X)]))
         else:
             head = piece(body, "head", [(Vector((0, 0, neck)), -Z)])
+
+        neck_c = Vector((0, sh_y * 0.5, neck))
+        joint_ball(torso, body, neck_c, 0.042 * h, neck_c)
+
         arms = []
-        for side, label in ((1, "arm_l"), (-1, "arm_r")):
-            # The arm piece starts a little inside the shoulder, so that once it is turned down
-            # its rounded top stays buried in the torso and the joint shows no gap.
-            arm = piece(body, label, [(Vector((side * (shoulder - 0.032 * h), 0, 0)), -side * X), (Vector((0, 0, hip)), -Z),
-                                      (Vector((0, 0, max(cap, neck))), Z)])
-            pivot = Vector((side * shoulder, sh_y, sh_z))
-            # Outstretched along X: turn it down about the front-back axis. Stopping short of vertical keeps
-            # wide sleeves looking like sleeves instead of boxes on the shoulders.
-            turn = Matrix.Rotation(side * math.radians(64), 4, "Y")
-            for v in arm.data.vertices:
-                v.co = pivot + (turn @ (v.co - pivot))
-            arm.data.update()
-            set_origin(arm, pivot)
-            # Tuck the arm in against the ribs: the chest is narrower than the shoulder line.
-            arm.location = pivot - Vector((side * 0.02 * h, 0, 0.012 * h))
-            arms.append(arm)
-            # Fill the joint: a ball as thick as the upper arm, sitting on the pivot.
-            # Measured on the arm proper (well clear of the chest, collar and anything slung over the shoulder).
+        for side, tag in ((1, "l"), (-1, "r")):
+            upper = piece(body, "arm_" + tag, [
+                (Vector((side * (shoulder - 0.024 * h), 0, 0)), -side * X),
+                (Vector((side * elbow, 0, 0)), side * X),
+                (Vector((0, 0, hip)), -Z),
+                (Vector((0, 0, max(cap, neck))), Z),
+            ])
+            forearm = piece(body, "forearm_" + tag, [
+                (Vector((side * elbow, 0, 0)), -side * X),
+                (Vector((0, 0, hip)), -Z),
+                (Vector((0, 0, max(cap, neck))), Z),
+            ])
+            sh_pivot = Vector((side * shoulder, sh_y, sh_z))
+            el_verts = [v.co for v in body.data.vertices if abs(v.co.x - side * elbow) < 0.025 * h and v.co.z > hip]
+            if el_verts:
+                ey = sum(v.y for v in el_verts) / len(el_verts)
+                ez = sum(v.z for v in el_verts) / len(el_verts)
+                el_pivot_t = Vector((side * elbow, ey, ez))
+                ez_span = max(v.z for v in el_verts) - min(v.z for v in el_verts)
+                ey_span = max(v.y for v in el_verts) - min(v.y for v in el_verts)
+                el_r = min(max(min(ez_span, ey_span) * 0.36, 0.022 * h), 0.036 * h)
+                joint_ball(upper, body, el_pivot_t, el_r, el_pivot_t)
+            else:
+                el_pivot_t = Vector((side * elbow, sh_y, elbow_z))
+
+            turn = Matrix.Rotation(side * math.radians(66), 4, "Y")
+            for part_obj in (upper, forearm):
+                for v in part_obj.data.vertices:
+                    v.co = sh_pivot + (turn @ (v.co - sh_pivot))
+                part_obj.data.update()
+            el_pivot = sh_pivot + (turn @ (el_pivot_t - sh_pivot))
+
+            set_origin(upper, sh_pivot)
+            set_origin(forearm, el_pivot)
+            tucked = sh_pivot - Vector((side * 0.018 * h, 0, 0.01 * h))
+            upper.location = tucked
+            forearm.parent = upper
+            forearm.location = el_pivot - sh_pivot
+            arms.extend([upper, forearm])
+
             sleeve = [v.co for v in body.data.vertices if shoulder + 0.03 * h < side * v.co.x < shoulder + 0.08 * h and abs(v.co.z - sh_z) < 0.09 * h]
             if sleeve:
                 thick = min(max(v.z for v in sleeve) - min(v.z for v in sleeve), max(v.y for v in sleeve) - min(v.y for v in sleeve))
-                radius = min(max(0.5 * thick, 0.052 * h), 0.062 * h)
+                radius = min(max(0.5 * thick, 0.052 * h), 0.060 * h)
                 top = max(sleeve, key=lambda v: v.z)
-                print(f"SHOULDER {name} {label}: radius {radius / h:.3f} h")
-                # Level with the shoulder: its crown just under the top of the sleeve.
                 centre = Vector((side * (shoulder - 0.012 * h), sh_y, max(sh_z, sh_top - radius)))
-                shoulder_ball(torso, body, centre, radius, Vector(top))
+                joint_ball(torso, body, centre, radius, Vector(top))
+
         waist = Vector((0, 0, hip))
         set_origin(torso, waist)
-        for child in (head, *arms):
-            child.parent = torso
         head_pivot = Vector((0, 0, neck))
         set_origin(head, head_pivot)
+        head.parent = torso
         head.location = head_pivot - waist
-        for arm in arms:
-            arm.location = arm.location - waist
+        for upper in (arms[0], arms[2]):
+            upper.parent = torso
+            upper.location = upper.location - waist
         parts = [torso, head, *arms]
     else:
-        torso = piece(body, "torso", [(Vector((0, 0, hip)), -Z)])
-        set_origin(torso, Vector((0, 0, hip)))
-        parts = [torso]
+        # A-pose Rodin NPCs: cleanly slice neck/head so mission givers & townsfolk turn, nod, and breathe naturally!
+        neck = detect_neck(body, h, min_z=0.77, max_z=0.87)
+        torso = piece(body, "torso", [(Vector((0, 0, hip)), -Z), (Vector((0, 0, neck)), Z)])
+        head = piece(body, "head", [(Vector((0, 0, neck)), -Z)])
+        neck_verts = [v.co for v in body.data.vertices if abs(v.co.z - neck) < 0.02 * h and abs(v.co.x) < 0.14 * h]
+        ny = sum(v.y for v in neck_verts) / len(neck_verts) if neck_verts else 0.0
+        neck_p = Vector((0, ny, neck))
+        joint_ball(torso, body, neck_p, 0.044 * h, neck_p)
+        waist = Vector((0, 0, hip))
+        set_origin(torso, waist)
+        set_origin(head, neck_p)
+        head.parent = torso
+        head.location = neck_p - waist
+        parts = [torso, head]
 
     torso.parent = root
-    leg_l.parent = root
-    leg_r.parent = root
-    parts += [leg_l, leg_r]
+    parts += legs
     bpy.data.objects.remove(body, do_unlink=True)
 
     bpy.ops.object.select_all(action="DESELECT")
@@ -270,9 +336,9 @@ def rig(name, source_file, height):
         tris += sum(len(p.vertices) - 2 for p in part.data.polygons)
     out = os.path.join(DST, name + ".glb")
     bpy.ops.export_scene.gltf(filepath=out, export_format="GLB", use_selection=True,
-                              export_image_format="JPEG", export_jpeg_quality=82,
+                              export_image_format="JPEG", export_jpeg_quality=84,
                               export_animations=False, export_yup=True)
-    print(f"RESULT {name}: {'T-pose' if tpose else 'A-pose'}, {len(parts)} parts, {tris} tris, {os.path.getsize(out) // 1024} KB")
+    print(f"RESULT {name}: {'T-pose' if tpose else 'A-pose'}{'(skirt)' if skirt else ''}, {len(parts)} parts, {tris} tris, {os.path.getsize(out) // 1024} KB")
 
 
 # rig_bones.py imports load() from this file, so the batch only runs when it is the script itself.
@@ -287,7 +353,7 @@ if __name__ == "__main__":
     if os.environ.get("RIG_PREVIEW"):
         bpy.ops.wm.read_factory_settings(use_empty=True)
         x = 0.0
-        for character in list(CHARACTERS)[:8]:
+        for character in list(CHARACTERS):
             path = os.path.join(DST, character + ".glb")
             if os.path.exists(path):
                 before = set(bpy.context.scene.objects)

@@ -13,6 +13,10 @@ public enum BuildingStyle
     Kampus,
     Villa,
     Mall,
+    /// <summary>Heritage Chinese-Bogor shophouses along Jl. Suryakencana.</summary>
+    Pecinan,
+    /// <summary>Dutch-Indische white heritage villas with green krepyak shutters (Taman Kencana, Jalak Harupat).</summary>
+    Kolonial,
     /// <summary>Only a footprint to bump into: the building itself is a model (see <see cref="Prop.Landmark"/>).</summary>
     Landmark,
 }

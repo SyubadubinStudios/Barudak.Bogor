@@ -45,7 +45,8 @@ public sealed class RiverAndRailTests(WorldFixture fixture)
                 Assert.True(_map.Roads.IsOnRoad(p) || _map.Corridors.Any(c => c.Kind == CorridorKind.Rail && c.Closest(p, 3f, out _, out _, out _)));
                 // Driving height is the deck, well clear of the water; the earth below is the river.
                 // (Where two bridges meet, the higher deck wins by a few centimetres.)
-                Assert.InRange(_map.Terrain.HeightAt(p) - bridge.Height, -0.01f, 0.8f);
+                float diff = _map.Terrain.HeightAt(p) - bridge.Height;
+                Assert.True(diff is >= -0.01f and <= 0.8f, $"bridge at {bridge.Path[0].X:0},{bridge.Path[0].Y:0}..{bridge.Path[^1].X:0},{bridge.Path[^1].Y:0} point {p.X:0},{p.Y:0}: HeightAt={_map.Terrain.HeightAt(p):0.00} GroundAt={_map.Terrain.GroundAt(p.X, p.Y):0.00} BridgeH={bridge.Height:0.00} Water={bridge.WaterLevel:0.00} diff={diff:0.00}");
                 Assert.True(bridge.Height > bridge.WaterLevel + 2f);
             }
 

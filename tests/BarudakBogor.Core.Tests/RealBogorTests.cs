@@ -149,7 +149,7 @@ public sealed class RealBogorTests(WorldFixture fixture)
                 foreach (Vector2 p in (Vector2[])[c, c + side, c - side])
                 {
                     float feet = _map.Terrain.HeightAt(p);
-                    Assert.True(feet > surface - 0.08f, $"at {p.X:0},{p.Y:0} one stands {surface - feet:0.00} m deep in the {edge.Kind}");
+                    Assert.True(feet > surface - 0.08f, $"at {p.X:0},{p.Y:0} one stands {surface - feet:0.00} m deep in the {edge.Kind} (edge {edge.Id} i={i}/{edge.Points.Length} surface={surface:0.00} feet={feet:0.00} ground={_map.Terrain.GroundAt(p.X, p.Y):0.00} roadSurf={_map.Roads.SurfaceAt(p.X, p.Y):0.00} c={c.X:0.0},{c.Y:0.0} len={edge.Length:0.0})");
                     if (_map.Terrain.GroundAt(p.X, p.Y) < surface - 0.3f)
                     {
                         builtUp++;
@@ -183,6 +183,30 @@ public sealed class RealBogorTests(WorldFixture fixture)
         Assert.True(river.Closest(new Vector2(-500f, -400f), 150f, out _, out _, out _));
         Assert.True(Vector2.Distance(_map.Railway!.Points[0], _map[PoiId.StasiunBogor].Position) < 120f);
         Assert.True(_map.Bridges.Count >= 5 && _map.Crossings.Count >= 2, $"{_map.Bridges.Count} bridges, {_map.Crossings.Count} level crossings");
-        Assert.True(_map.Buildings.Count > 20_000, $"{_map.Buildings.Count} buildings");
+        Assert.True(_map.Buildings.Count > 30_000, $"{_map.Buildings.Count} buildings");
+    }
+
+    [Fact]
+    public void RealElevationBuildingsAndLandmarksArePresent()
+    {
+        // Real SRTM/NASADEM topography: Sentul lies lower than central Bogor, which lies far below Puncak and Salak.
+        float sentul = _map.Terrain.CoarseHeightAt(_map[PoiId.SirkuitSentul].Position.X, _map[PoiId.SirkuitSentul].Position.Y);
+        float tugu = _map.Terrain.CoarseHeightAt(_map[PoiId.TuguKujang].Position.X, _map[PoiId.TuguKujang].Position.Y);
+        float puncak = _map.Terrain.CoarseHeightAt(_map[PoiId.PuncakPass].Position.X, _map[PoiId.PuncakPass].Position.Y);
+        float salak = _map.Terrain.CoarseHeightAt(-8_000f, 12_500f);
+        Assert.True(sentul < tugu - 50f, $"Sentul ({sentul:0} m) should be lower than Tugu Kujang ({tugu:0} m)");
+        Assert.InRange(tugu, 230f, 290f);
+        Assert.True(puncak > 880f, $"Puncak Pass ({puncak:0} m) should be highland");
+        Assert.True(salak > 1_200f, $"Gunung Salak slopes ({salak:0} m) should rise high");
+
+        // Authentic Bogor district styles from OSM footprints: Pecinan (Suryakencana) & Kolonial (Taman Kencana).
+        Assert.True(_map.Buildings.Count(b => b.Style == BuildingStyle.Pecinan) >= 50, "expected Pecinan shophouses in Suryakencana");
+        Assert.True(_map.Buildings.Count(b => b.Style == BuildingStyle.Kolonial) >= 30, "expected Kolonial heritage houses in Taman Kencana");
+
+        // All modelled Bogor hero landmarks are placed in the world.
+        foreach (string model in (string[])["tugu_kujang", "stasiun_bogor", "botani_square", "btm_bogor", "terminal_baranangsiang", "air_mancur_bogor", "rektorat_ipb"])
+        {
+            Assert.True(_map.Props.Any(p => p.Model == model), $"landmark model '{model}' was not placed");
+        }
     }
 }

@@ -43,6 +43,7 @@ public sealed class EntityRenderer
         public AnimationPlayer? Sit;
         public float WalkLength;
         public float RunLength;
+        public float SitLength;
         public float WalkWeight;
         public float RunWeight;
         public float SitWeight;
@@ -70,9 +71,9 @@ public sealed class EntityRenderer
 
     private static readonly string[] ActClips = ["jump", "swim", "tread", "fish", "badminton", "sing"];
 
-    private static readonly string[] HumanParts = ["leg_l", "leg_r", "arm_l", "arm_r", "head", "torso"];
-    private static readonly string[] AnimalParts = ["leg_fl", "leg_fr", "leg_rl", "leg_rr", "head", "tail", "wing_l", "wing_r"];
-    private static readonly string[] WheelParts = ["wheel_fl", "wheel_fr", "wheel_rl", "wheel_rr", "wheel_f", "wheel_r", "wheel_l", "wheel_r", "leg_fl", "leg_fr", "leg_rl", "leg_rr"];
+    private static readonly string[] HumanParts = ["leg_l", "leg_r", "arm_l", "arm_r", "head", "torso", "shin_l", "shin_r", "forearm_l", "forearm_r"];
+    private static readonly string[] AnimalParts = ["leg_fl", "leg_fr", "leg_rl", "leg_rr", "head", "tail", "wing_l", "wing_r", "fin_l", "fin_r"];
+    private static readonly string[] WheelParts = ["wheel_fl", "wheel_fr", "wheel_rl", "wheel_rr", "wheel_f", "wheel_r", "wheel_l", "wheel_r", "leg_fl", "leg_fr", "leg_rl", "leg_rr", "head", "tail", "steer_f", "crank", "wiper_l", "wiper_r"];
 
     private readonly Scene _scene;
     private readonly ModelLibrary _models;
@@ -297,14 +298,16 @@ public sealed class EntityRenderer
             _cockpit.Visible = false;
         }
 
+        float rain = session.Weather.Rain;
+        float now = (float)session.Time;
         foreach (Vehicle vehicle in session.Vehicles)
         {
-            DrawVehicle(vehicle, eye, dt, session.Player.Vehicle == vehicle);
+            DrawVehicle(vehicle, eye, dt, session.Player.Vehicle == vehicle, rain, now);
         }
 
         foreach (Vehicle vehicle in session.Population.Traffic)
         {
-            DrawVehicle(vehicle, eye, dt, false);
+            DrawVehicle(vehicle, eye, dt, false, rain, now);
         }
 
         foreach (List<Matrix4x4> list in _canopyInstances)
@@ -357,51 +360,56 @@ public sealed class EntityRenderer
         {
             if (Acquire(animal, Animal.ModelOf(animal.Kind), AnimalParts) is { } view)
             {
-                view.Pivot.Position = animal.Position;
-                view.Pivot.Rotation = Quaternion.CreateFromAxisAngle(Vector3.UnitY, animal.Yaw);
-                AnimateAnimal(view, animal.Speed, dt, session.Time);
-                if (Animal.IsAquatic(animal.Kind))
-                {
-                    // Afloat: a slow bob on the water, and a tail that works only as hard as the swimming.
-                    float clock = (float)session.Time;
-                    if (animal.Kind != AnimalKind.Ikan)
-                    {
-                        view.Pivot.Position = animal.Position + new Vector3(0f, MathF.Sin((clock * 1.7f) + animal.Id) * 0.012f, 0f);
-                    }
-
-                    if (view.Parts.Length > 5 && view.Parts[5] is { } fin)
-                    {
-                        (float beat, float sweep) = animal.Kind switch
-                        {
-                            AnimalKind.Ikan => (5f + (animal.Speed * 4f), 0.3f + (0.15f * animal.Speed)),
-                            AnimalKind.Buaya => (2.2f, 0.05f + (0.3f * MathUtil.Saturate(animal.Speed))),
-                            _ => (4f, 0.25f),
-                        };
-                        fin.Rotation = Quaternion.CreateFromAxisAngle(Vector3.UnitY, MathF.Sin((clock * beat) + animal.Id) * sweep);
-                    }
-                }
-                if (view.Parts.Length > 7 && view.Parts[6] is { } wingLeft && view.Parts[7] is { } wingRight)
-                {
-                    // On the wing: flap. On the ground: folded down against the body.
-                    float lift = animal.Airborne ? MathF.Sin(((float)session.Time * 24f) + view.Phase) * 0.85f : -1.35f;
-                    wingLeft.Rotation = Quaternion.CreateFromAxisAngle(Vector3.UnitZ, lift);
-                    wingRight.Rotation = Quaternion.CreateFromAxisAngle(Vector3.UnitZ, -lift);
-                }
+                AnimateAnimal(view, animal, dt, now);
             }
         }
 
         foreach (Missions.Mission mission in session.Missions.All)
         {
-            // Mission givers wait at their start place until their mission is done.
+            // Mission givers wait at their start place until their mission is done, breathing and
+            // glancing naturally toward the player when approached.
             if (mission.GiverModel is { } model && mission.State != Missions.MissionState.Completed
                 && Vector2.DistanceSquared(mission.GiverPosition, eye) < DrawDistance * DrawDistance
-                && Acquire(mission, model, []) is { } view)
+                && Acquire(mission, model, HumanParts) is { } view)
             {
                 Vector2 at = mission.GiverPosition;
-                float sway = MathF.Sin(((float)session.Time * 1.4f) + view.Phase) * 0.03f;
+                float t = now + view.Phase;
+                float breath = MathF.Sin(t * 2.1f);
                 view.Pivot.Position = at.ToWorld(session.Map.Terrain.HeightAt(at));
-                view.Pivot.Rotation = Quaternion.CreateFromAxisAngle(Vector3.UnitY, mission.GiverYaw + sway)
-                    * Quaternion.CreateFromAxisAngle(Vector3.UnitZ, sway * 0.6f);
+                view.Pivot.Rotation = Quaternion.CreateFromAxisAngle(Vector3.UnitY, mission.GiverYaw);
+                // Turn head gently toward player when within conversation distance, else glance around.
+                Vector2 toPlayer = session.Player.Ground - at;
+                float headYaw = MathF.Sin(t * 0.7f) * 0.25f;
+                if (toPlayer.LengthSquared() < 14f * 14f && toPlayer.LengthSquared() > 0.25f)
+                {
+                    float delta = MathUtil.WrapAngle(MathUtil.YawOf(toPlayer) - mission.GiverYaw);
+                    headYaw = Math.Clamp(delta, -0.75f, 0.75f);
+                }
+
+                if (view.Parts.Length > 4 && view.Parts[4] is { } head)
+                {
+                    head.Rotation = Quaternion.CreateFromAxisAngle(Vector3.UnitY, headYaw)
+                        * Quaternion.CreateFromAxisAngle(Vector3.UnitX, (breath * 0.03f) + (MathF.Sin(t * 1.3f) * 0.03f));
+                }
+
+                if (view.Parts.Length > 5 && view.Parts[5] is { } torso)
+                {
+                    torso.Rotation = Quaternion.CreateFromAxisAngle(Vector3.UnitX, breath * 0.025f)
+                        * Quaternion.CreateFromAxisAngle(Vector3.UnitZ, MathF.Sin(t * 0.9f) * 0.025f);
+                }
+
+                if (view.Parts.Length > 3 && view.Parts[2] is { } armL && view.Parts[3] is { } armR)
+                {
+                    float greet = toPlayer.LengthSquared() < 8f * 8f ? -0.35f + (MathF.Sin(t * 4f) * 0.14f) : breath * 0.04f;
+                    armL.Rotation = Quaternion.CreateFromAxisAngle(Vector3.UnitX, breath * 0.04f);
+                    armR.Rotation = Quaternion.CreateFromAxisAngle(Vector3.UnitX, greet);
+                }
+
+                if (view.Parts.Length > 9 && view.Parts[8] is { } foreL && view.Parts[9] is { } foreR)
+                {
+                    foreL.Rotation = Quaternion.CreateFromAxisAngle(Vector3.UnitX, -0.22f);
+                    foreR.Rotation = Quaternion.CreateFromAxisAngle(Vector3.UnitX, toPlayer.LengthSquared() < 8f * 8f ? -0.85f : -0.24f);
+                }
             }
         }
 
@@ -601,6 +609,7 @@ public sealed class EntityRenderer
             Sit = rigged.Sit?.Play(loop: true, speed: 0f, weight: 0f),
             WalkLength = rigged.Walk?.Duration ?? 1f,
             RunLength = rigged.Run?.Duration ?? 1f,
+            SitLength = rigged.Sit?.Duration ?? 1f,
             // After the others, so that while one of these is on it has the last word.
             Acts = [.. ActClips.Select(name => rigged.Clips.GetValueOrDefault(name)?.Play(loop: true, speed: 0f, weight: 0f))],
             ActWeights = new float[ActClips.Length],
@@ -641,7 +650,7 @@ public sealed class EntityRenderer
         rig.Stride = (rig.Stride + (speed * dt / MathUtil.Lerp(1.5f, 3.2f, run))) % 1f;
         Scrub(rig.Walk, rig.Stride * rig.WalkLength, rig.WalkWeight);
         Scrub(rig.Run, rig.Stride * rig.RunLength, rig.RunWeight);
-        Scrub(rig.Sit, 0f, rig.SitWeight);
+        Scrub(rig.Sit, rig.Clock % rig.SitLength, rig.SitWeight);
 
         static void Scrub(AnimationPlayer? player, float time, float weight)
         {
@@ -661,26 +670,41 @@ public sealed class EntityRenderer
         }
 
         float speed = pedestrian.Speed;
-        view.Phase += speed * dt * 2.6f;
-        float stride = MathUtil.Saturate(speed / 1.6f) * (speed > 3f ? 0.95f : 0.62f);
-        float swing = MathF.Sin(view.Phase) * stride;
-        float legL = swing;
-        float legR = -swing;
-        float armL = -swing * 0.8f;
-        float armR = swing * 0.8f;
+        float moving = MathUtil.Saturate(speed / 1.4f);
+        view.Phase += speed * dt * 2.85f;
+        float stride = moving * (speed > 3f ? 0.88f : 0.56f);
+        float s = MathF.Sin(view.Phase);
+        float c = MathF.Cos(view.Phase);
+        float swing = s * stride;
+        float legL = -swing;
+        float legR = swing;
+        // Articulated knee flexion (positive X bends shin backward naturally during swing-through).
+        float kneeScale = speed > 3f ? 1.2f : 0.78f;
+        float shinL = (MathF.Pow(MathF.Max(0f, c), 1.4f) * kneeScale * moving) + (0.06f * moving);
+        float shinR = (MathF.Pow(MathF.Max(0f, -c), 1.4f) * kneeScale * moving) + (0.06f * moving);
+        // Arms counter-swing naturally with softer bent elbows (negative X folds forearm forward).
+        float armL = swing * 0.72f;
+        float armR = -swing * 0.72f;
+        float foreL = -0.18f - (0.34f * MathF.Max(0f, -s) * moving) - (speed > 3f ? 0.7f * moving : 0f);
+        float foreR = -0.18f - (0.34f * MathF.Max(0f, s) * moving) - (speed > 3f ? 0.7f * moving : 0f);
         float headYaw = 0f;
-        float torsoPitch = speed > 2.8f ? 0.12f : 0f;
+        float headPitch = 0f;
+        float torsoPitch = speed > 2.8f ? 0.14f : 0.03f * moving;
+        float torsoYaw = s * 0.09f * moving;
 
         if (pedestrian.Umbrella)
         {
-            // Raise right arm steadily to grip the umbrella handle.
-            armR = -1.25f + (MathF.Sin(view.Phase) * 0.04f);
+            // Raise right upper arm and fold elbow cleanly to hold the umbrella shaft.
+            armR = -0.78f + (s * 0.04f);
+            foreR = -0.72f;
         }
         else if (pedestrian.Kind == NpcKind.Pkl)
         {
-            // Holding the carrying pole (pikulan) balanced across the shoulders.
-            armL = -0.75f;
-            armR = -0.75f;
+            // Gripping the bamboo carrying pole (pikulan) balanced across the shoulders.
+            armL = -0.68f + (s * 0.04f);
+            armR = -0.68f - (s * 0.04f);
+            foreL = -0.95f;
+            foreR = -0.95f;
         }
         else if (speed < 0.25f)
         {
@@ -688,41 +712,72 @@ public sealed class EntityRenderer
             switch (pedestrian.Kind)
             {
                 case NpcKind.Polisi:
-                    // Bogor traffic officer: alternating stop/beckon arm gestures.
-                    armL = -1.45f + (MathF.Sin(t * 2.2f) * 0.22f);
-                    armR = -0.7f + (MathF.Sin((t * 3.8f) + 1.2f) * 0.55f);
-                    headYaw = MathF.Sin(t * 1.1f) * 0.35f;
+                    // Bogor traffic officer: firm left halt signal, dynamic right beckon with bent elbow.
+                    armL = -1.25f + (MathF.Sin(t * 2.2f) * 0.16f);
+                    foreL = -0.45f;
+                    armR = -0.62f + (MathF.Sin((t * 3.8f) + 1.2f) * 0.42f);
+                    foreR = -0.75f + (MathF.Sin((t * 3.8f) + 0.5f) * 0.45f);
+                    headYaw = MathF.Sin(t * 1.1f) * 0.38f;
                     break;
                 case NpcKind.Pengamen:
-                    // Street musician strumming and swaying rhythmically.
-                    armL = -0.95f;
-                    armR = -0.85f + (MathF.Sin(t * 7.5f) * 0.28f);
-                    torsoPitch = MathF.Sin(t * 2.5f) * 0.06f;
-                    headYaw = MathF.Sin(t * 1.8f) * 0.2f;
+                    // Street musician: left hand fretting neck, right forearm strumming Pop Sunda rhythm.
+                    armL = -0.72f;
+                    foreL = -0.82f;
+                    armR = -0.58f;
+                    foreR = -0.92f + (MathF.Sin(t * 8.2f) * 0.36f);
+                    torsoPitch = 0.04f + (MathF.Sin(t * 2.6f) * 0.06f);
+                    torsoYaw = MathF.Sin(t * 1.9f) * 0.08f;
+                    headYaw = MathF.Sin(t * 1.9f) * 0.22f;
+                    headPitch = MathF.Sin(t * 5.2f) * 0.08f;
                     break;
                 case NpcKind.Badut:
-                    // Street clown waving cheerfully to passersby.
-                    armR = -2.35f + (MathF.Sin(t * 5.2f) * 0.35f);
-                    armL = -0.35f + (MathF.Sin(t * 2.6f) * 0.15f);
-                    headYaw = MathF.Sin(t * 2.1f) * 0.28f;
+                    // Colorful street clown: lively bounce, waving right hand & playful alternating knees.
+                    float b = MathF.Sin(t * 4.8f);
+                    armR = -2.15f + (b * 0.28f);
+                    foreR = -0.45f - (MathF.Cos(t * 4.8f) * 0.45f);
+                    armL = -0.35f + (MathF.Sin(t * 2.4f) * 0.22f);
+                    foreL = -0.55f;
+                    shinL = 0.14f + (MathF.Max(0f, b) * 0.16f);
+                    shinR = 0.14f + (MathF.Max(0f, -b) * 0.16f);
+                    torsoYaw = MathF.Sin(t * 2.4f) * 0.14f;
+                    headYaw = MathF.Sin(t * 2.4f) * 0.32f;
+                    headPitch = MathF.Sin(t * 4.8f) * 0.09f;
+                    break;
+                case NpcKind.AnakPunk:
+                    // Street punk: swaggering head-nod & relaxed arms-crossed groove.
+                    armL = -0.35f;
+                    armR = -0.35f;
+                    foreL = -0.92f + (MathF.Sin(t * 3.2f) * 0.08f);
+                    foreR = -0.88f - (MathF.Sin(t * 3.2f) * 0.08f);
+                    headPitch = MathF.Sin(t * 4.2f) * 0.12f;
+                    headYaw = MathF.Sin(t * 1.4f) * 0.24f;
+                    torsoYaw = MathF.Sin(t * 2.1f) * 0.07f;
                     break;
                 default:
-                    // Natural idle breathing and occasional glance left/right.
-                    headYaw = MathF.Sin(t * 0.75f) * 0.26f;
-                    armL = MathF.Sin(t * 1.4f) * 0.04f;
+                    // Natural idle breathing, soft elbow flex and occasional glance left/right.
+                    float breath = MathF.Sin(t * 1.8f);
+                    headYaw = MathF.Sin(t * 0.72f) * 0.28f;
+                    headPitch = breath * 0.03f;
+                    armL = breath * 0.04f;
                     armR = -armL;
+                    foreL = -0.22f;
+                    foreR = -0.24f;
+                    torsoPitch = breath * 0.02f;
                     break;
             }
         }
 
         if (pedestrian.State == PedestrianState.Shelter)
         {
-            // Slightly hunched under eaves while waiting out the rain.
-            torsoPitch = 0.14f;
+            // Hunched slightly under shop awnings while watching the rain fall.
+            torsoPitch = 0.15f;
+            headPitch = -0.08f;
             if (!pedestrian.Umbrella)
             {
-                armL = -0.45f;
-                armR = -0.45f;
+                armL = -0.42f;
+                armR = -0.42f;
+                foreL = -0.95f;
+                foreR = -0.95f;
             }
         }
 
@@ -732,14 +787,24 @@ public sealed class EntityRenderer
         SetX(view.Parts[3], armR);
         if (view.Parts.Length > 4 && view.Parts[4] is { } head)
         {
-            head.Rotation = Quaternion.CreateFromAxisAngle(Vector3.UnitY, headYaw);
+            head.Rotation = Quaternion.CreateFromAxisAngle(Vector3.UnitY, headYaw)
+                * Quaternion.CreateFromAxisAngle(Vector3.UnitX, headPitch);
         }
 
         if (view.Parts.Length > 5 && view.Parts[5] is { } torso)
         {
-            float rollSway = MathF.Sin(view.Phase) * 0.04f * MathUtil.Saturate(speed / 1.5f);
-            torso.Rotation = Quaternion.CreateFromAxisAngle(Vector3.UnitX, torsoPitch)
+            float rollSway = s * 0.045f * moving;
+            torso.Rotation = Quaternion.CreateFromAxisAngle(Vector3.UnitY, torsoYaw)
+                * Quaternion.CreateFromAxisAngle(Vector3.UnitX, torsoPitch)
                 * Quaternion.CreateFromAxisAngle(Vector3.UnitZ, rollSway);
+        }
+
+        if (view.Parts.Length > 9)
+        {
+            SetX(view.Parts[6], shinL);
+            SetX(view.Parts[7], shinR);
+            SetX(view.Parts[8], foreL);
+            SetX(view.Parts[9], foreR);
         }
 
         static void SetX(Node? part, float angle)
@@ -758,15 +823,25 @@ public sealed class EntityRenderer
             return;
         }
 
-        view.Phase += speed * dt * 2.6f;
-        float stride = MathUtil.Saturate(speed / 1.6f) * (speed > 3f ? 0.95f : 0.6f);
-        float swing = MathF.Sin(view.Phase) * stride;
-        float legBase = sitting ? -1.25f : 0f;
-        float armBase = sitting ? -0.9f : 0f;
-        Set(view.Parts[0], legBase + swing);
-        Set(view.Parts[1], legBase - swing);
-        Set(view.Parts[2], armBase - (swing * 0.8f));
-        Set(view.Parts[3], armBase + (swing * 0.8f));
+        view.Phase += speed * dt * 2.8f;
+        float moving = sitting ? 0f : MathUtil.Saturate(speed / 1.5f);
+        float stride = moving * (speed > 3f ? 0.9f : 0.58f);
+        float s = MathF.Sin(view.Phase);
+        float c = MathF.Cos(view.Phase);
+        float swing = s * stride;
+        float legBase = sitting ? -1.28f : 0f;
+        float armBase = sitting ? -0.82f : 0f;
+        Set(view.Parts[0], legBase - swing);
+        Set(view.Parts[1], legBase + swing);
+        Set(view.Parts[2], armBase + (swing * 0.72f));
+        Set(view.Parts[3], armBase - (swing * 0.72f));
+        if (view.Parts.Length > 9)
+        {
+            Set(view.Parts[6], sitting ? 1.28f : MathF.Max(0f, c) * 0.85f * moving);
+            Set(view.Parts[7], sitting ? 1.28f : MathF.Max(0f, -c) * 0.85f * moving);
+            Set(view.Parts[8], sitting ? -0.45f : -0.2f - (0.35f * MathF.Max(0f, -s) * moving));
+            Set(view.Parts[9], sitting ? -0.45f : -0.2f - (0.35f * MathF.Max(0f, s) * moving));
+        }
 
         static void Set(Node? part, float angle)
         {
@@ -777,32 +852,149 @@ public sealed class EntityRenderer
         }
     }
 
-    private static void AnimateAnimal(View view, float speed, float dt, double time)
+    private static void AnimateAnimal(View view, Animal animal, float dt, float time)
     {
-        view.Phase += speed * dt * 4.2f;
-        float stride = MathUtil.Saturate(speed / 1.2f) * 0.55f;
+        float speed = animal.Speed;
+        float t = time + (animal.Id * 0.73f);
+        view.Phase += speed * dt * (animal.Fleeing ? 6.2f : 4.4f);
+
+        // Species-tuned body pose & locomotion
+        if (animal.Kind == AnimalKind.Burung)
+        {
+            float hop = !animal.Airborne && speed > 0.1f ? MathF.Abs(MathF.Sin(view.Phase)) * 0.045f : 0f;
+            float flightPitch = animal.Airborne ? -0.18f + (MathF.Sin(t * 8f) * 0.06f) : 0f;
+            float flightBank = animal.Airborne ? MathF.Sin(t * 2.5f) * 0.18f : 0f;
+            view.Pivot.Position = animal.Position + new Vector3(0f, hop, 0f);
+            view.Pivot.Rotation = Quaternion.CreateFromAxisAngle(Vector3.UnitY, animal.Yaw)
+                * Quaternion.CreateFromAxisAngle(Vector3.UnitX, flightPitch)
+                * Quaternion.CreateFromAxisAngle(Vector3.UnitZ, flightBank);
+            float legSwing = animal.Airborne ? 0.65f : MathF.Sin(view.Phase) * MathUtil.Saturate(speed / 0.7f) * 0.55f;
+            Turn(view.Parts[0], Quaternion.CreateFromAxisAngle(Vector3.UnitX, legSwing));
+            Turn(view.Parts[1], Quaternion.CreateFromAxisAngle(Vector3.UnitX, -legSwing));
+            // Classic pigeon head bob when strutting, quick pecks when idle.
+            float peck = animal.Airborne ? -0.12f
+                : speed > 0.15f ? MathF.Sin(view.Phase * 2f) * 0.28f
+                : MathF.Pow(MathF.Max(0f, MathF.Sin(t * 2.1f)), 6f) * 0.52f;
+            Turn(view.Parts[4], Quaternion.CreateFromAxisAngle(Vector3.UnitX, peck) * Quaternion.CreateFromAxisAngle(Vector3.UnitY, MathF.Sin(t * 1.4f) * 0.25f));
+            Turn(view.Parts[5], Quaternion.CreateFromAxisAngle(Vector3.UnitX, animal.Airborne ? 0.15f : MathF.Sin(t * 3f) * 0.08f));
+            float flap = animal.Airborne ? MathF.Sin((time * 26f) + view.Phase) * 0.92f : -1.35f;
+            Turn(view.Parts[6], Quaternion.CreateFromAxisAngle(Vector3.UnitZ, flap));
+            Turn(view.Parts[7], Quaternion.CreateFromAxisAngle(Vector3.UnitZ, -flap));
+            return;
+        }
+
+        if (Animal.IsAquatic(animal.Kind))
+        {
+            float bob = animal.Kind == AnimalKind.Ikan ? 0f : MathF.Sin((time * 1.8f) + animal.Id) * 0.015f;
+            float bodyWiggle = animal.Kind == AnimalKind.Ikan
+                ? MathF.Sin((time * (5.5f + (speed * 4.5f))) + animal.Id) * (0.06f + (0.04f * speed))
+                : 0f;
+            float waterRoll = animal.Kind == AnimalKind.Bebek ? MathF.Sin((time * 1.6f) + animal.Id) * 0.04f : 0f;
+            view.Pivot.Position = animal.Position + new Vector3(0f, bob, 0f);
+            view.Pivot.Rotation = Quaternion.CreateFromAxisAngle(Vector3.UnitY, animal.Yaw + bodyWiggle)
+                * Quaternion.CreateFromAxisAngle(Vector3.UnitZ, waterRoll);
+
+            // Tail propulsion
+            (float beat, float sweep) = animal.Kind switch
+            {
+                AnimalKind.Ikan => (5.5f + (speed * 4.5f), 0.34f + (0.16f * speed)),
+                AnimalKind.Buaya => (2.4f + (speed * 2f), 0.08f + (0.34f * MathUtil.Saturate(speed))),
+                AnimalKind.Bebek => (4.5f, 0.22f),
+                _ => (3.5f, 0.2f),
+            };
+            Turn(view.Parts[5], Quaternion.CreateFromAxisAngle(Vector3.UnitY, MathF.Sin((time * beat) + animal.Id) * sweep));
+
+            // Pectoral fins on koi fish
+            if (view.Parts.Length > 9 && view.Parts[8] is not null)
+            {
+                float finBeat = MathF.Sin((time * (4f + (speed * 3f))) + animal.Id) * 0.35f;
+                Turn(view.Parts[8], Quaternion.CreateFromAxisAngle(Vector3.UnitY, finBeat) * Quaternion.CreateFromAxisAngle(Vector3.UnitZ, finBeat * 0.4f));
+                Turn(view.Parts[9], Quaternion.CreateFromAxisAngle(Vector3.UnitY, -finBeat) * Quaternion.CreateFromAxisAngle(Vector3.UnitZ, -finBeat * 0.4f));
+            }
+
+            // Flippers on turtle & crocodile
+            if (animal.Kind is AnimalKind.KuraKura or AnimalKind.Buaya)
+            {
+                float paddle = MathF.Sin((time * (2.6f + (speed * 3.5f))) + animal.Id) * (0.2f + (0.38f * MathUtil.Saturate(speed)));
+                Turn(view.Parts[0], Quaternion.CreateFromAxisAngle(Vector3.UnitY, paddle));
+                Turn(view.Parts[1], Quaternion.CreateFromAxisAngle(Vector3.UnitY, -paddle));
+                Turn(view.Parts[2], Quaternion.CreateFromAxisAngle(Vector3.UnitY, -paddle * 0.7f));
+                Turn(view.Parts[3], Quaternion.CreateFromAxisAngle(Vector3.UnitY, paddle * 0.7f));
+            }
+
+            // Head motion for duck, turtle & crocodile
+            if (view.Parts[4] is { } aquaticHead)
+            {
+                float yaw = animal.Kind == AnimalKind.Buaya
+                    ? -MathF.Sin((time * beat) + animal.Id) * sweep * 0.35f
+                    : MathF.Sin(t * 1.1f) * 0.26f;
+                float pitch = animal.Kind == AnimalKind.Bebek
+                    ? (speed < 0.1f ? MathF.Pow(MathF.Max(0f, MathF.Sin(t * 0.9f)), 4f) * 0.35f : MathF.Sin(t * 3.2f) * 0.08f)
+                    : 0f;
+                aquaticHead.Rotation = Quaternion.CreateFromAxisAngle(Vector3.UnitY, yaw) * Quaternion.CreateFromAxisAngle(Vector3.UnitX, pitch);
+            }
+
+            // Duck wings gently ruffle when startled / fleeing
+            if (animal.Kind == AnimalKind.Bebek && view.Parts.Length > 7)
+            {
+                float ruffle = animal.Fleeing ? MathF.Abs(MathF.Sin(time * 16f)) * 0.55f : MathF.Max(0f, MathF.Sin(t * 0.7f) - 0.85f) * 1.4f;
+                Turn(view.Parts[6], Quaternion.CreateFromAxisAngle(Vector3.UnitZ, ruffle));
+                Turn(view.Parts[7], Quaternion.CreateFromAxisAngle(Vector3.UnitZ, -ruffle));
+            }
+
+            return;
+        }
+
+        // Land animals (quadrupeds & roosters)
+        bool gallop = animal.Fleeing && speed > 2.2f;
+        float bounce = gallop ? MathF.Abs(MathF.Sin(view.Phase)) * 0.09f : MathF.Abs(MathF.Sin(view.Phase)) * 0.025f * MathUtil.Saturate(speed);
+        float pitchRock = gallop ? MathF.Cos(view.Phase) * 0.14f : 0f;
+        view.Pivot.Position = animal.Position + new Vector3(0f, bounce, 0f);
+        view.Pivot.Rotation = Quaternion.CreateFromAxisAngle(Vector3.UnitY, animal.Yaw)
+            * Quaternion.CreateFromAxisAngle(Vector3.UnitX, pitchRock);
+
+        float stride = MathUtil.Saturate(speed / 1.1f) * (gallop ? 0.78f : 0.55f);
         float swing = MathF.Sin(view.Phase) * stride;
         for (int i = 0; i < 4 && i < view.Parts.Length; i++)
         {
             if (view.Parts[i] is { } leg)
             {
-                // Diagonal pairs move together, as in a trot.
-                leg.Rotation = Quaternion.CreateFromAxisAngle(Vector3.UnitX, i is 0 or 3 ? swing : -swing);
+                // Gallop pairs front vs rear legs; trot pairs diagonal legs.
+                float angle = gallop ? (i < 2 ? swing : -swing) : (i is 0 or 3 ? swing : -swing);
+                leg.Rotation = Quaternion.CreateFromAxisAngle(Vector3.UnitX, angle);
             }
         }
 
-        if (view.Parts.Length > 5)
+        if (view.Parts[4] is { } landHead)
         {
-            // Grazing: the head dips when standing still. The tail never stops.
-            float graze = speed < 0.1f ? 0.35f + (0.1f * MathF.Sin((float)time * 1.3f + view.Phase)) : 0f;
-            if (view.Parts[4] is { } head)
-            {
-                head.Rotation = Quaternion.CreateFromAxisAngle(Vector3.UnitX, graze);
-            }
+            float headPitch = animal.Kind == AnimalKind.Ayam
+                ? (speed > 0.15f ? MathF.Sin(view.Phase * 2f) * 0.25f : MathF.Pow(MathF.Max(0f, MathF.Sin(t * 2.2f)), 6f) * 0.48f)
+                : (speed < 0.1f ? 0.32f + (0.12f * MathF.Sin(t * 1.3f)) : MathF.Sin(view.Phase) * 0.08f);
+            float headYaw = speed < 0.2f ? MathF.Sin(t * 0.85f) * 0.28f : 0f;
+            landHead.Rotation = Quaternion.CreateFromAxisAngle(Vector3.UnitY, headYaw)
+                * Quaternion.CreateFromAxisAngle(Vector3.UnitX, headPitch);
+        }
 
-            if (view.Parts[5] is { } tail)
+        if (view.Parts[5] is { } tail)
+        {
+            float wagSpeed = animal.Kind is AnimalKind.Anjing or AnimalKind.Monyet or AnimalKind.Tupai ? 7.5f : 4.5f;
+            float wagAmp = animal.Kind is AnimalKind.Anjing or AnimalKind.Monyet ? 0.55f : 0.38f;
+            tail.Rotation = Quaternion.CreateFromAxisAngle(Vector3.UnitY, MathF.Sin((time * wagSpeed) + view.Phase) * wagAmp);
+        }
+
+        // Startled kampung rooster flaps its wings as it runs away!
+        if (animal.Kind == AnimalKind.Ayam && view.Parts.Length > 7)
+        {
+            float flutter = animal.Fleeing ? MathF.Abs(MathF.Sin(time * 22f)) * 0.72f : 0f;
+            Turn(view.Parts[6], Quaternion.CreateFromAxisAngle(Vector3.UnitZ, flutter));
+            Turn(view.Parts[7], Quaternion.CreateFromAxisAngle(Vector3.UnitZ, -flutter));
+        }
+
+        static void Turn(Node? part, Quaternion rot)
+        {
+            if (part is not null)
             {
-                tail.Rotation = Quaternion.CreateFromAxisAngle(Vector3.UnitY, MathF.Sin(((float)time * 5f) + view.Phase) * 0.4f);
+                part.Rotation = rot;
             }
         }
     }
@@ -847,15 +1039,28 @@ public sealed class EntityRenderer
             return;
         }
 
-        // Pedalling for the becak; everyone else just sits.
-        float pedal = vehicle.Spec.Kind == VehicleKind.Becak ? MathF.Sin(vehicle.WheelSpin) * 0.45f : 0f;
+        // Pedalling with articulated knees for the becak; motorbike & delman riders steer naturally.
+        float pedal = vehicle.Spec.Kind == VehicleKind.Becak ? MathF.Sin(vehicle.WheelSpin * 0.85f) * 0.45f : 0f;
+        float steerTurn = vehicle.SteerAngle * 0.35f;
         Node?[] parts = view.RiderParts;
         if (parts.Length >= 4)
         {
             Pose(parts[0], pose.Legs + pedal);
             Pose(parts[1], pose.Legs - pedal);
-            Pose(parts[2], pose.Arms);
-            Pose(parts[3], pose.Arms);
+            Pose(parts[2], pose.Arms + steerTurn);
+            Pose(parts[3], pose.Arms - steerTurn);
+            if (parts.Length > 4 && parts[4] is { } riderHead)
+            {
+                riderHead.Rotation = Quaternion.CreateFromAxisAngle(Vector3.UnitY, vehicle.SteerAngle * 0.65f);
+            }
+
+            if (parts.Length > 9)
+            {
+                Pose(parts[6], 1.15f - (pedal * 0.7f));
+                Pose(parts[7], 1.15f + (pedal * 0.7f));
+                Pose(parts[8], -0.45f);
+                Pose(parts[9], -0.45f);
+            }
         }
 
         static void Pose(Node? part, float angle)
@@ -867,7 +1072,7 @@ public sealed class EntityRenderer
         }
     }
 
-    private void DrawVehicle(Vehicle vehicle, Vector2 eye, float dt, bool drivenByPlayer)
+    private void DrawVehicle(Vehicle vehicle, Vector2 eye, float dt, bool drivenByPlayer, float rain, float time)
     {
         if (Vector2.DistanceSquared(vehicle.Ground, eye) > DrawDistance * DrawDistance
             || Acquire(vehicle, vehicle.Spec.Model, WheelParts) is not { } view)
@@ -911,7 +1116,8 @@ public sealed class EntityRenderer
         }
 
         UpdateRider(view, vehicle, drivenByPlayer, dt);
-        float lift = (vehicle.IsOnRoad || vehicle.IsTraffic ? 0.12f : 0f) + vehicle.SuspensionOffset;
+        float idleRumble = vehicle.Occupied && vehicle.Spec.Motorised ? MathF.Sin((time * 42f) + vehicle.Id) * 0.004f : 0f;
+        float lift = (vehicle.IsOnRoad || vehicle.IsTraffic ? 0.12f : 0f) + vehicle.SuspensionOffset + idleRumble;
         float lean = vehicle.Spec.Kind == VehicleKind.Motor ? vehicle.SteerAngle * MathUtil.Saturate(MathF.Abs(vehicle.Speed) / 8f) * 0.9f : 0f;
         view.Pivot.Position = vehicle.Position + new Vector3(0f, lift, 0f);
         view.Pivot.Rotation =
@@ -931,15 +1137,51 @@ public sealed class EntityRenderer
         Turn(parts[6], spin);
         Turn(parts[7], spin);
 
-        // The delman's horse trots.
+        // The delman's horse trots, bobs its head rhythmically and swishes its tail!
         if (parts[8] is not null)
         {
-            view.Phase += vehicle.Speed * dt * 3.2f;
-            float swing = MathF.Sin(view.Phase) * MathUtil.Saturate(MathF.Abs(vehicle.Speed) / 2f) * 0.5f;
+            float move = MathUtil.Saturate(MathF.Abs(vehicle.Speed) / 2f);
+            view.Phase += vehicle.Speed * dt * 3.4f;
+            float swing = MathF.Sin(view.Phase) * move * 0.55f;
             for (int i = 8; i < 12; i++)
             {
                 Turn(parts[i], Quaternion.CreateFromAxisAngle(Vector3.UnitX, i is 8 or 11 ? swing : -swing));
             }
+
+            if (parts.Length > 12 && parts[12] is { } horseHead)
+            {
+                float nod = (MathF.Sin(view.Phase * 2f) * 0.16f * move) + (MathF.Sin((time * 1.3f) + vehicle.Id) * 0.06f * (1f - move));
+                float look = (vehicle.SteerAngle * 0.55f) + (MathF.Sin((time * 0.8f) + vehicle.Id) * 0.12f * (1f - move));
+                horseHead.Rotation = Quaternion.CreateFromAxisAngle(Vector3.UnitY, look) * Quaternion.CreateFromAxisAngle(Vector3.UnitX, nod);
+            }
+
+            if (parts.Length > 13 && parts[13] is { } horseTail)
+            {
+                horseTail.Rotation = Quaternion.CreateFromAxisAngle(Vector3.UnitY, MathF.Sin((time * 4.2f) + view.Phase) * (0.28f + (0.22f * move)));
+            }
+        }
+
+        // Motorbike front fork & handlebar turns cleanly with steering.
+        if (parts.Length > 14 && parts[14] is { } fork)
+        {
+            fork.Rotation = Quaternion.CreateFromAxisAngle(Vector3.UnitY, vehicle.SteerAngle);
+        }
+
+        // Becak pedal crank spins in sync with rider's legs.
+        if (parts.Length > 15 && parts[15] is { } crank)
+        {
+            crank.Rotation = Quaternion.CreateFromAxisAngle(Vector3.UnitX, vehicle.WheelSpin * 0.85f);
+        }
+
+        // Rain-activated windshield wipers on cars, angkots, pickups and trucks in Kota Hujan!
+        if (parts.Length > 17 && (parts[16] is not null || parts[17] is not null))
+        {
+            float wipe = vehicle.Occupied && rain > 0.14f
+                ? (0.5f - (0.5f * MathF.Cos((time * (3.6f + (rain * 4.2f))) + (vehicle.Id * 0.9f)))) * 1.15f
+                : 0f;
+            Quaternion wiperRot = Quaternion.CreateFromAxisAngle(Vector3.UnitZ, wipe);
+            Turn(parts[16], wiperRot);
+            Turn(parts[17], wiperRot);
         }
 
         static void Turn(Node? part, Quaternion rotation)

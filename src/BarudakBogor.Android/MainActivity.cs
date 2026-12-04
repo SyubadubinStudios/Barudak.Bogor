@@ -29,7 +29,7 @@ public sealed class MainApplication(nint javaReference, JniHandleOwnership trans
     ConfigurationChanges = ConfigChanges.Orientation | ConfigChanges.ScreenSize | ConfigChanges.UiMode)]
 public sealed class MainActivity : AvaloniaMainActivity
 {
-    private const string AssetVersion = "0.3.1-pbr";
+    private const string AssetVersion = "0.5.0-sunda-bogor3d";
 
     protected override void OnCreate(Bundle? savedInstanceState)
     {
