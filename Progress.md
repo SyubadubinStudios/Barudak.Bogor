@@ -4,6 +4,32 @@ Dibuat oleh Ariana Mischa Fadhila dari Syubadubin Studios.
 
 Roadmap ada di [PLAN.md](PLAN.md). Entri terbaru di atas.
 
+## 2026-12-12 — Installer Android (AAB + APK bertanda tangan) dan paket publikasi Google Play
+
+Diverifikasi dengan **93 tes Core (lulus semua)**, build Release desktop, `build-android.sh` yang menghasilkan AAB dan APK bertanda tangan kunci unggah (diperiksa `jarsigner`/`apksigner`, 86 pustaka ELF rata 16 KB, tanpa izin INTERNET), serta uji langsung di tablet Huawei MatePad SE 11" (AGS6-W09, Kirin 710, Mali-G51, Android 10): pasang otomatis, layar muat, menu judul, sentuhan, jalan kaki, kamera, dan tur tangkapan layar.
+
+- **Build & tanda tangan (`BarudakBogor.Android.csproj`, `packaging/android/build-android.sh`)**: Release membuat `aab;apk` sekaligus; tanda tangan kunci unggah lewat `AndroidKeyStorePath` dengan kata sandi dari `BB_KEYSTORE_PASSWORD`/`BB_KEY_PASSWORD`. Kunci unggah RSA 4096 dibuat di `~/.barudakbogor-signing` (di luar repo). versionCode 8, versionName dari `Directory.Build.props` (kini 0.5.1, sebelumnya tertinggal di 0.4.0), minSdk 26. Manifest mewajibkan Vulkan 1.1, menandai `isGame`, ikon mipmap biasa/bulat/adaptif. Workflow rilis memakai skrip yang sama; AAB diunggah sebagai artefak terpisah dan tidak ikut rilis GitHub.
+- **Pasang otomatis (`packaging/android/adb_install.py`)**: menyetujui dialog "pasang lewat USB" EMUI/MIUI/ColorOS. Tombol hanya ditekan bila semua yang tampil milik pemasang, toko seperti AppGallery menyebut nama aplikasi ini, dan id tombolnya unik (tombol PASANG di daftar rekomendasi berbagi satu id). Halaman sukses ditutup dengan Back, bukan ketukan.
+- **Perbaikan Android (`MainActivity.cs`)**:
+  - Model GLB tidak pernah terekstrak sejak port Android: jalur aset di paket adalah `Models/…`, bukan `Assets/Models/…`, sehingga pemain, kendaraan, dan landmark tidak tampil.
+  - Ketukan dari adb/aksesibilitas (tool type Unknown) kini diteruskan sebagai jari.
+  - `OnPause` menyimpan game (`MainView.Suspend`), tombol Keluar menutup aktivitas, layar tetap menyala, dan orientasi lanskap dua arah.
+  - Stempel ekstraksi aset diambil dari versi paket, bukan string tetap.
+  - Tur tangkapan layar bisa dijalankan lewat extra intent (`--ez capture true`) dan disimpan pada piksel layar penuh.
+- **Antarmuka di layar kecil (`MainView.Touch.cs`)**: semua lapisan di atas gambar 3D diskalakan agar tata letak 1280 x 720 muat (1097 x 686 unit di tablet 1920 x 1200). Sebelumnya teks layar muat, baris simpanan di judul, dan kredit terpotong. Label versi diambil dari assembly (sebelumnya tertulis "V0.1").
+- **Three.Net 0.12.3** (desktop dan Android): spesialisasi fitur shader dan daftar lampu per objek untuk GPU mobile; tanpa perubahan ABI.
+- **Kualitas di Android dibatasi ke Hemat (`Settings.MaxQuality`)**: di tablet uji, renderer yang dibangun ulang untuk Sedang (bayangan + bloom) kehilangan perangkat GPU dalam ~13 detik dan engine menghentikan aplikasi (`Device::poll: Parent device is lost`, SIGABRT). Pengaturan lama yang lebih tinggi diturunkan saat dimuat.
+- **Paket Play Store (`store/play`)**: README daftar periksa, listing id/en (deskripsi singkat 79 karakter, lengkap ±2.450), kebijakan privasi dwibahasa, jawaban konten aplikasi (Data safety: tidak ada data; IARC; target 13+), `icon-512.png`, feature graphic 1024 x 500, dan screenshot 1920 x 1200 dari tablet. Grafis dibuat ulang dengan `packaging/android/make_store_graphics.py`; `check_16k.py` dan `frame_times.py` ditambahkan.
+
+Catatan jujur:
+
+- **Kinerja belum layak.** Di tablet uji game berjalan sekitar **5 fps** di Hemat tanpa model (median 200 ms per frame dari SurfaceFlinger) dan **3,3 fps** setelah model GLB ikut tergambar (median 300 ms). GPU penuh, CPU tidak. GPU lain belum diuji. Rilis produksi sebaiknya menunggu uji tertutup di ponsel yang lebih kuat.
+- **Crash sesekali.** Selain di Sedang, GPU juga "lost" sekali di Hemat setelah ~9 menit tur (adegan malam hujan) dan engine abort. Mengulang adegan itu saja tidak crash. Perbaikannya ada di Three.Net: pulihkan perangkat, jangan abort.
+- **Screenshot Play** diambil di Hemat pada tablet: menu utama (dari `screencap`), Tugu Kujang, jalur lingkar, becak/delman/ojek, pemberi misi, Pasar Anyar, ojol malam hujan, dan peta. Tur yang disaring dengan `--es only` kehilangan urutan antar-shot (kolam, stasiun, karaoke, dan kabut Puncak memperlihatkan pemain di atas motor di tengah sungai), jadi shot itu tidak dipakai.
+- **Kecelakaan saat uji: skrip pasang versi pertama ikut memasang empat aplikasi lain** (WPS Office, MetaTrader 5, TikTok Lite, DANA) dari daftar "Anda mungkin suka" di halaman pemasang EMUI, karena menekan setiap tombol berlabel "PASANG". Keempatnya langsung dicopot lagi dan skripnya diperketat seperti di atas. Delapan aplikasi lain yang terpasang 11 Desember pukul 23:11–23:15 WIB terjadi sebelum skrip ini pertama kali jalan, jadi tidak disentuh.
+- Tablet uji masih memegang build bertanda tangan kunci debug. APK rilis (kunci unggah) tidak bisa menimpanya tanpa mencopot aplikasi lebih dulu, yang ikut menghapus simpanan, jadi itu tidak dilakukan.
+- Tablet tidak punya layanan Google Play, jadi pemasangan dari Play belum bisa diuji. Audio Android tetap mati.
+
 ## 2026-12-04 — Perbaikan trotoar, ketinggian pijakan warga, & tabrakan OBB kendaraan (`v0.5.1`)
 
 Diverifikasi dengan **93 tes Core (lulus semua)**, build Release, serta verifikasi visual `--capture` pada ruas jalan dan trotoar kota Bogor. Dirilis sebagai `v0.5.1`.

@@ -7,14 +7,38 @@
     <RootNamespace>BarudakBogor.Game</RootNamespace>
     <ApplicationId>com.syubadubin.barudakbogor</ApplicationId>
     <ApplicationTitle>Barudak Bogor</ApplicationTitle>
-    <ApplicationVersion>7</ApplicationVersion>
-    <ApplicationDisplayVersion>0.5.1</ApplicationDisplayVersion>
-    <SupportedOSPlatformVersion>24</SupportedOSPlatformVersion>
+    <!-- versionCode: raise it for every build sent to Google Play; Play refuses one it has seen. -->
+    <ApplicationVersion>8</ApplicationVersion>
+    <ApplicationDisplayVersion>$(Version)</ApplicationDisplayVersion>
+    <SupportedOSPlatformVersion>26</SupportedOSPlatformVersion>
     <RuntimeIdentifiers>android-arm64</RuntimeIdentifiers>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
-    <AndroidPackageFormat>apk</AndroidPackageFormat>
     <AndroidStripILAfterAOT>true</AndroidStripILAfterAOT>
+  </PropertyGroup>
+
+  <!-- Release: an app bundle for Google Play and an APK for sideloading, built side by side.
+       (The singular AndroidPackageFormat would override the list, so it is only set for Debug.) -->
+  <PropertyGroup Condition="'$(Configuration)' == 'Release'">
+    <AndroidPackageFormats>aab;apk</AndroidPackageFormats>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)' != 'Release'">
+    <AndroidPackageFormat>apk</AndroidPackageFormat>
+  </PropertyGroup>
+
+  <!--
+    Signing with the upload key (packaging/android/build-android.sh passes the path):
+      -p:AndroidKeyStorePath=...\upload.jks [-p:AndroidKeyAliasName=upload]
+    with the passwords in BB_KEYSTORE_PASSWORD and BB_KEY_PASSWORD. Without a path the build is
+    signed with the SDK debug key, which Google Play does not accept.
+  -->
+  <PropertyGroup Condition="'$(AndroidKeyStorePath)' != ''">
+    <AndroidKeyStore>true</AndroidKeyStore>
+    <AndroidSigningKeyStore>$(AndroidKeyStorePath)</AndroidSigningKeyStore>
+    <AndroidSigningKeyAlias Condition="'$(AndroidKeyAliasName)' != ''">$(AndroidKeyAliasName)</AndroidSigningKeyAlias>
+    <AndroidSigningKeyAlias Condition="'$(AndroidKeyAliasName)' == ''">upload</AndroidSigningKeyAlias>
+    <AndroidSigningStorePass>env:BB_KEYSTORE_PASSWORD</AndroidSigningStorePass>
+    <AndroidSigningKeyPass>env:BB_KEY_PASSWORD</AndroidSigningKeyPass>
   </PropertyGroup>
 
   <ItemGroup>
@@ -33,8 +57,8 @@
     <PackageReference Include="Avalonia.Fonts.Inter" Version="12.1.2" />
     <PackageReference Include="Avalonia.Themes.Fluent" Version="12.1.2" />
     <PackageReference Include="System.IO.Hashing" Version="11.0.0" />
-    <PackageReference Include="ThreeNet" Version="0.12.2" />
-    <PackageReference Include="ThreeNet.Native" Version="0.12.2" />
+    <PackageReference Include="ThreeNet" Version="0.12.3" />
+    <PackageReference Include="ThreeNet.Native" Version="0.12.3" />
   </ItemGroup>
 
   <ItemGroup>
@@ -52,7 +76,6 @@
     <AvaloniaResource Include="..\..\assets\art\*.jpg;..\..\assets\art\icon_256.png" Link="Assets\Art\%(Filename)%(Extension)" />
     <AndroidAsset Include="..\..\assets\models\*.glb" Link="Assets\Models\%(Filename)%(Extension)" />
     <AndroidAsset Include="..\..\assets\art\billboard_*.jpg" Link="Assets\Art\%(Filename)%(Extension)" />
-    <AndroidResource Include="..\..\assets\art\icon_256.png" Link="Resources\drawable\icon.png" />
   </ItemGroup>
 
 </Project>

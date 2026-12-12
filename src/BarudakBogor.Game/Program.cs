@@ -28,6 +28,12 @@ internal static partial class Program
             LaunchOptions.CaptureOnly = [.. args[only + 1].Split(',', StringSplitOptions.RemoveEmptyEntries)];
         }
 
+        int quality = Array.IndexOf(args, "--quality");
+        if (quality >= 0 && quality + 1 < args.Length && Enum.TryParse(args[quality + 1], ignoreCase: true, out Quality level))
+        {
+            LaunchOptions.CaptureQuality = level;
+        }
+
         int bench = Array.IndexOf(args, "--bench");
         if (bench >= 0 && bench + 1 < args.Length)
         {

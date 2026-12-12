@@ -82,6 +82,7 @@ public partial class MainView : UserControl
 
         WireMenus();
         WireTouchControls();
+        Current = this;
         AttachedToVisualTree += OnAttached;
         DetachedFromVisualTree += (_, _) => Shutdown();
     }
@@ -106,6 +107,47 @@ public partial class MainView : UserControl
         if (TopLevel.GetTopLevel(this) is Window window)
         {
             window.Close();
+        }
+        else
+        {
+            // A single-view platform (Android) has no window to close: the host ends the activity.
+            Shutdown();
+            QuitRequested?.Invoke();
+        }
+    }
+
+    /// <summary>The view on screen, for hosts that pass on life-cycle events (Android's pause).</summary>
+    public static MainView? Current { get; private set; }
+
+    /// <summary>Set by a single-view host to close the app when the player picks Quit.</summary>
+    public static Action? QuitRequested { get; set; }
+
+    /// <summary>
+    /// The app is going to the background, where a mobile OS may end it without warning: keep the
+    /// game, stop the clock on the pause menu, and let go of every held key and finger.
+    /// </summary>
+    public void Suspend()
+    {
+        _down.Clear();
+        ResetStick();
+        if (_closed || _session is null)
+        {
+            return;
+        }
+
+        if (Playing && _session.Activity is null)
+        {
+            Pause(PauseTab.Map);
+        }
+
+        if (_screen is Screen.Playing or Screen.Paused)
+        {
+            SaveGame(quiet: true);
+        }
+
+        if (!Scripted)
+        {
+            _settings.Save();
         }
     }
 

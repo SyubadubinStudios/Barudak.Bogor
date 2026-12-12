@@ -59,7 +59,7 @@ Status per fase: ✅ selesai · 🟡 sebagian · ⬜ belum. Catatan harian ada d
 ## Fase 4 — Platform ⬜
 
 - 🟡 Linux dan macOS: paket dibuat oleh CI, belum diuji di perangkat sungguhan.
-- 🟡 Android: proyek `BarudakBogor.Android` (`arm64-v8a`, Vulkan, kontrol sentuh, default kualitas Hemat) sudah berjalan di perangkat nyata; audio Android masih menunggu inisialisasi `ndk-context` di Three.Net. iOS belum.
+- 🟡 Android: proyek `BarudakBogor.Android` (`arm64-v8a`, Vulkan 1.1, kontrol sentuh, antarmuka diskalakan ke layar) berjalan di perangkat nyata. AAB + APK bertanda tangan kunci unggah (`packaging/android/build-android.sh`) dan paket Play Store (`store/play`: listing id/en, ikon, feature graphic, screenshot dari tablet, kebijakan privasi, jawaban konten aplikasi) ✅. Belum: kinerja (sekitar 3–5 fps di Mali-G51) dan GPU "lost" sesekali setelah 8–10 menit (engine abort), hanya kualitas Hemat, audio menunggu inisialisasi `ndk-context` di Three.Net, dan belum pernah diunggah ke Play. iOS belum.
 - ⬜ Konsol (Xbox, PlayStation): membutuhkan SDK dan lisensi pihak pertama.
 - ✅ CI rilis: installer Windows, `.deb`/`.tar.gz` Linux, `.dmg` macOS.
 - ⬜ Tanda tangan kode Windows dan notarisasi macOS (butuh sertifikat berbayar milik studio).

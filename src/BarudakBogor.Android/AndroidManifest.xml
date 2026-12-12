@@ -1,9 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
           android:installLocation="auto">
+  <!-- Three.Net draws through wgpu on Vulkan: the GL path renders empty frames on Mali, so Google Play
+       should only offer the game to devices with Vulkan 1.1 (0x401000 = 1 << 22 | 1 << 12). -->
+  <uses-feature android:name="android.hardware.vulkan.version" android:version="0x401000" android:required="true" />
   <uses-feature android:glEsVersion="0x00030000" android:required="true" />
+  <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
+  <uses-feature android:name="android.hardware.gamepad" android:required="false" />
   <application android:label="Barudak Bogor"
-               android:icon="@drawable/icon"
+               android:icon="@mipmap/ic_launcher"
+               android:roundIcon="@mipmap/ic_launcher_round"
+               android:appCategory="game"
+               android:isGame="true"
+               android:allowBackup="true"
                android:hardwareAccelerated="true"
                android:largeHeap="true" />
 </manifest>

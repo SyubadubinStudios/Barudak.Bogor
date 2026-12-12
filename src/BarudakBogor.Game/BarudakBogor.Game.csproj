@@ -19,8 +19,8 @@
     <PackageReference Include="Avalonia.Fonts.Inter" Version="12.1.2" />
     <PackageReference Include="Avalonia.Themes.Fluent" Version="12.1.2" />
     <PackageReference Include="System.IO.Hashing" Version="11.0.0" />
-    <PackageReference Include="ThreeNet" Version="0.12.2" />
-    <PackageReference Include="ThreeNet.Native" Version="0.12.2" />
+    <PackageReference Include="ThreeNet" Version="0.12.3" />
+    <PackageReference Include="ThreeNet.Native" Version="0.12.3" />
   </ItemGroup>
 
   <ItemGroup>

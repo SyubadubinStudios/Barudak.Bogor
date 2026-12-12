@@ -2,6 +2,7 @@ using System.Numerics;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
+using Avalonia.Media;
 using BarudakBogor.Gameplay;
 
 namespace BarudakBogor.Game.Views;
@@ -20,8 +21,46 @@ public partial class MainView
     private bool _touchInteractPressed;
     private bool _touchHornHeld;
 
+    /// <summary>The size every screen of the interface was laid out for.</summary>
+    private static readonly Size DesignSize = new(1280, 720);
+
+    /// <summary>
+    /// Phones and tablets have far fewer layout units than a desktop window (a 1920 x 1200 tablet at
+    /// 280 dpi is 1097 x 686, a phone about 914 x 411), so the menus and the HUD ran off the bottom of
+    /// the screen. Everything above the 3D picture is moved into one layer that is scaled down until
+    /// the 1280 x 720 design fits; the picture itself keeps rendering at the screen's own pixels.
+    /// </summary>
+    private void FitInterfaceToScreen()
+    {
+        if (!OperatingSystem.IsAndroid() || Content is not Grid root)
+        {
+            return;
+        }
+
+        Grid layer = new();
+        foreach (Control child in root.Children.Where(c => c != Viewport && c != InputLayer).ToList())
+        {
+            root.Children.Remove(child);
+            layer.Children.Add(child);
+        }
+
+        ScaleTransform scale = new(1, 1);
+        LayoutTransformControl fitted = new() { Child = layer, LayoutTransform = scale };
+        root.Children.Add(fitted);
+        root.SizeChanged += (_, e) =>
+        {
+            double factor = Math.Min(1.0, Math.Min(e.NewSize.Width / DesignSize.Width, e.NewSize.Height / DesignSize.Height));
+            if (factor > 0 && Math.Abs(factor - scale.ScaleX) > 0.001)
+            {
+                scale.ScaleX = factor;
+                scale.ScaleY = factor;
+            }
+        };
+    }
+
     private void WireTouchControls()
     {
+        FitInterfaceToScreen();
         if (!OperatingSystem.IsAndroid())
         {
             return;

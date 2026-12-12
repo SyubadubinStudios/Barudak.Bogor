@@ -116,7 +116,8 @@ public partial class MainView
         RosterPortrait.Source = Portrait(_character);
         RosterLabel.Text = Ui.Roster.Text;
         CreditText.Text = Loc.CreditLine.Text.ToUpperInvariant();
-        VersionText.Text = "V0.1 · .NET 10 · THREE.NET";
+        Version version = typeof(MainView).Assembly.GetName().Version ?? new Version(0, 0, 0);
+        VersionText.Text = $"V{version.Major}.{version.Minor}.{Math.Max(0, version.Build)} · .NET 10 · THREE.NET";
         TitleNote.Text = (_save is { } save
             ? Ui.HasSave.With(CharacterProfile.Of(save.Character).Name, save.Day, Loc.Rupiah(save.Money)).Text + "\n" + Ui.NewGameWarning.Text
             : Ui.NoSave.Text).ToUpperInvariant();
@@ -164,7 +165,7 @@ public partial class MainView
 
     private void CycleQuality()
     {
-        _settings.Quality = (Quality)(((int)_settings.Quality + 1) % 3);
+        _settings.Quality = Settings.NextQuality(_settings.Quality);
         SaveSettings();
         ApplyQuality();
         _audio?.Click();
@@ -497,7 +498,7 @@ public partial class MainView
         });
         Option(Ui.Quality.With(Ui.QualityName(_settings.Quality).Text).Text, () =>
         {
-            _settings.Quality = (Quality)(((int)_settings.Quality + 1) % 3);
+            _settings.Quality = Settings.NextQuality(_settings.Quality);
             ApplyQuality();
         });
         TabContent.Children.Add(Caption(Ui.QualityNote.Text));

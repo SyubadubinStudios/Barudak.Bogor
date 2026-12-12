@@ -45,6 +45,25 @@ dotnet test tests/BarudakBogor.Core.Tests --filter "FullyQualifiedName~PrologueC
 
 Saves and settings live in `%AppData%\BarudakBogor`. The game saves when a mission is completed, when you leave, and on **F5**.
 
+## Android
+
+The Android app (`src/BarudakBogor.Android`) needs a 64-bit (arm64) device with Vulkan 1.1; Android 8.0 or later.
+
+```bash
+dotnet workload install android
+bash packaging/android/build-android.sh     # dist/out/BarudakBogor-<version>.aab (Google Play) and -android-arm64.apk
+python packaging/android/adb_install.py dist/out/BarudakBogor-<version>-android-arm64.apk --launch com.syubadubin.barudakbogor
+```
+
+- The build script signs with the upload key in `~/.barudakbogor-signing` when it is there, and with the SDK debug key otherwise.
+- `adb_install.py` approves the "install over USB" prompt that EMUI, MIUI and ColorOS show. It only presses the confirm button of an installer that names this app, never an install button from a list of recommended apps.
+- Touch controls: a virtual stick at the bottom left, swipe anywhere else to turn the camera, buttons for action, run, jump (on foot) and throttle, brake, horn (in a vehicle). The interface is scaled so the 1280 x 720 layout fits any screen.
+- Android only offers Hemat graphics and has no sound yet. On the test tablet (Kirin 710, Mali-G51) the game runs at about 3–5 fps, and once in a while (after 8–10 minutes) the GPU device is lost and the app closes.
+- The screenshot tour runs on the device too: `adb shell am start -S -n com.syubadubin.barudakbogor/.MainActivity --ez capture true [--es only a,b] [--es quality Hemat]`, then `adb pull /sdcard/Android/data/com.syubadubin.barudakbogor/files/capture`.
+- `packaging/android/frame_times.py` reads the game's real frame times from SurfaceFlinger; `check_16k.py` checks the 16 KB page alignment Google Play requires.
+
+Everything for the Play Store listing (texts, graphics, privacy policy, questionnaire answers) is in `store/play`.
+
 ## Regenerating assets
 
 ```bash

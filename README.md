@@ -108,6 +108,8 @@ dotnet run --project src/BarudakBogor.Game -c Release
 
 Unduh dari halaman [Releases](https://github.com/SyubadubinStudios/Barudak.Bogor/releases): installer Windows (`.exe`) atau zip portabel, `.deb` atau `.tar.gz` untuk Linux, `.dmg` untuk macOS (Apple Silicon dan Intel), serta **APK Android (`arm64-v8a`)**. .NET tidak perlu dipasang. Aplikasi macOS belum dinotarisasi: klik kanan lalu Open saat pertama kali.
 
+Android butuh perangkat arm64 dengan Vulkan 1.1, hanya menawarkan grafis Hemat, dan belum bersuara; di tablet uji (Kirin 710) game baru berjalan sekitar 3–5 fps dan sesekali berhenti karena GPU-nya "lost". Cara membangun AAB/APK bertanda tangan ada di [docs/id/memulai.md](docs/id/memulai.md#android), dan bahan publikasi Google Play di [store/play](store/play/README.md).
+
 ### Kontrol
 
 | Tombol | Fungsi |
@@ -173,6 +175,8 @@ dotnet run --project src/BarudakBogor.Game -c Release
 ### Installers
 
 Download from the [Releases](https://github.com/SyubadubinStudios/Barudak.Bogor/releases) page: a Windows installer (`.exe`) or portable zip, a `.deb` or `.tar.gz` for Linux, a `.dmg` for macOS (Apple Silicon and Intel), and an **Android APK (`arm64-v8a`)**. .NET does not need to be installed. The macOS app is not notarised: right-click it and choose Open the first time.
+
+Android needs an arm64 device with Vulkan 1.1, only offers Hemat graphics and has no sound yet; on the test tablet (Kirin 710) the game only runs at about 3–5 fps and now and then stops when its GPU device is lost. Building the signed AAB/APK is described in [docs/en/getting-started.md](docs/en/getting-started.md#android), and the Google Play material is in [store/play](store/play/README.md).
 
 ### Controls
 

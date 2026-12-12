@@ -102,15 +102,35 @@ jobs:
           fi
       - name: Install Android workload
         run: dotnet workload install android
-      - name: Build Android APK
+      - name: Build Android AAB and APK
+        shell: bash
+        env:
+          # Optional repository secrets: the upload key as base64 (base64 -w0 upload.jks) and its password.
+          # Without them the packages are signed with the debug key (fine to sideload, refused by Google Play).
+          BB_UPLOAD_KEYSTORE_BASE64: ${{ secrets.BB_UPLOAD_KEYSTORE_BASE64 }}
+          BB_KEYSTORE_PASSWORD: ${{ secrets.BB_KEYSTORE_PASSWORD }}
         run: |
-          dotnet build src/BarudakBogor.Android/BarudakBogor.Android.csproj -c Release -f net10.0-android -r android-arm64 -p:AndroidBuildApplicationPackage=true -p:ApplicationDisplayVersion=${{ steps.version.outputs.value }}
-          mkdir -p dist/out
-          cp src/BarudakBogor.Android/bin/Release/net10.0-android/android-arm64/*-Signed.apk "dist/out/BarudakBogor-${{ steps.version.outputs.value }}-android-arm64.apk"
+          if [ -n "$BB_UPLOAD_KEYSTORE_BASE64" ]; then
+            mkdir -p "$RUNNER_TEMP/signing"
+            echo "$BB_UPLOAD_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/signing/upload.jks"
+            export BB_KEYSTORE="$RUNNER_TEMP/signing/upload.jks"
+          else
+            export BB_KEYSTORE="$RUNNER_TEMP/no-upload-key.jks"
+          fi
+          bash packaging/android/build-android.sh "${{ steps.version.outputs.value }}"
+          rm -rf "$RUNNER_TEMP/signing"
+          mkdir -p dist/play
+          mv dist/out/*.aab dist/play/
       - uses: actions/upload-artifact@v4
         with:
           name: BarudakBogor-android-arm64
           path: dist/out/*
+          if-no-files-found: error
+      # The app bundle is for the Play Console only, so it is kept out of the GitHub release.
+      - uses: actions/upload-artifact@v4
+        with:
+          name: play-bundle-android
+          path: dist/play/*.aab
           if-no-files-found: error
 
   release:
@@ -122,6 +142,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           path: installers
+          pattern: BarudakBogor-*
           merge-multiple: true
       - uses: softprops/action-gh-release@v2
         with:

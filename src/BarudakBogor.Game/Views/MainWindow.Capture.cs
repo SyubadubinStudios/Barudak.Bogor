@@ -67,7 +67,7 @@ public partial class MainView
     {
         _captureDirectory = Path.GetFullPath(directory);
         Directory.CreateDirectory(_captureDirectory);
-        _settings.Quality = Quality.Tinggi;
+        _settings.Quality = Settings.Supported(LaunchOptions.CaptureQuality ?? Quality.Tinggi);
         ApplyQuality();
 
         void Scene(float hours, WeatherKind weather)
@@ -789,8 +789,11 @@ public partial class MainView
             return;
         }
 
-        PixelSize size = new((int)Bounds.Width, (int)Bounds.Height);
-        using RenderTargetBitmap bitmap = new(size, new Avalonia.Vector(96, 96));
+        // The desktop docs are shot at layout size; on a phone or tablet that is far below the panel
+        // (1097 x 686 on a 1920 x 1200 tablet), so there the pictures are taken at the screen's own pixels.
+        double scaling = OperatingSystem.IsAndroid() ? Avalonia.Controls.TopLevel.GetTopLevel(this)?.RenderScaling ?? 1.0 : 1.0;
+        PixelSize size = new((int)Math.Round(Bounds.Width * scaling), (int)Math.Round(Bounds.Height * scaling));
+        using RenderTargetBitmap bitmap = new(size, new Avalonia.Vector(96 * scaling, 96 * scaling));
         bitmap.Render(this);
         bitmap.Save(Path.Combine(_captureDirectory, _shot.Name + ".png"));
         _shot = null;

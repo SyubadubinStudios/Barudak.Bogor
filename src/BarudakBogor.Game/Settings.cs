@@ -29,6 +29,19 @@ public sealed class Settings
     /// <summary>Lower the render resolution when the GPU cannot keep up, and raise it again when it can.</summary>
     public bool DynamicResolution { get; set; } = true;
 
+    /// <summary>
+    /// The highest level this platform offers. On Android only Hemat: on the Mali-G51 test tablet the
+    /// renderer rebuilt for Sedang (shadows, bloom) loses its GPU device within seconds and the engine
+    /// aborts the app, which a player cannot recover from.
+    /// </summary>
+    public static Quality MaxQuality => OperatingSystem.IsAndroid() ? Quality.Hemat : Quality.Tinggi;
+
+    /// <summary>The level after <paramref name="quality"/>, wrapping round within <see cref="MaxQuality"/>.</summary>
+    public static Quality NextQuality(Quality quality) => (Quality)(((int)quality + 1) % ((int)MaxQuality + 1));
+
+    /// <summary>A level this platform can draw: anything above <see cref="MaxQuality"/> comes down to it.</summary>
+    public static Quality Supported(Quality quality) => quality > MaxQuality ? MaxQuality : quality;
+
     private static string FilePath => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "BarudakBogor", "settings.json");
 
@@ -38,7 +51,9 @@ public sealed class Settings
         {
             if (File.Exists(FilePath))
             {
-                return JsonSerializer.Deserialize(File.ReadAllText(FilePath), SettingsJsonContext.Default.Settings) ?? new Settings();
+                Settings loaded = JsonSerializer.Deserialize(File.ReadAllText(FilePath), SettingsJsonContext.Default.Settings) ?? new Settings();
+                loaded.Quality = Supported(loaded.Quality);
+                return loaded;
             }
         }
         catch (Exception exception) when (exception is JsonException or IOException)

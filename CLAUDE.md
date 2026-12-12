@@ -36,7 +36,8 @@ blender --background --python assets/blender/optimize_rodin.py   # raw Rodin pro
 - `.github/workflows/ci.yml` tests Core and builds the game on every push and pull request.
 - `.github/workflows/release.yml` builds self-contained packages for win-x64 (Inno Setup installer + zip), linux-x64 (.deb + .tar.gz), osx-arm64 and osx-x64 (.dmg). Pushing a tag `vX.Y.Z` publishes them as a GitHub release; "Run workflow" only uploads them as artifacts.
 - Packaging scripts live in `packaging/` and take the publish folder as an argument, so they can be run by hand.
-- Only Windows has been run on real hardware. Android, iOS and consoles would need their own app heads and are not built.
+- Windows and Android (a Huawei MatePad SE 11, Mali-G51) have been run on real hardware. iOS and consoles would need their own app heads and are not built.
+- Android: `src/BarudakBogor.Android` compiles the Game sources except `Program.cs`. `packaging/android/build-android.sh` publishes the signed AAB + APK (upload key in `~/.barudakbogor-signing`, never in the repo; raise `<ApplicationVersion>` before every Play upload). `packaging/android/adb_install.py` installs and approves vendor install prompts; it must never press an install button that is not the prompt for this app (EMUI's success page lists other apps with INSTALL buttons). Play Store material is in `store/play`. Android is capped at Hemat (`Settings.MaxQuality`): higher levels lose the Mali GPU device and the engine aborts.
 
 To verify a visual change, run `--capture` into a scratch folder and look at the PNGs. Add a stop to the tour in `Views/MainWindow.Capture.cs` when a new screen needs covering.
 

@@ -45,6 +45,25 @@ dotnet test tests/BarudakBogor.Core.Tests --filter "FullyQualifiedName~PrologueC
 
 Simpanan dan pengaturan ada di `%AppData%\BarudakBogor`. Game menyimpan saat misi selesai, saat keluar, dan saat menekan **F5**.
 
+## Android
+
+Aplikasi Android (`src/BarudakBogor.Android`) butuh perangkat 64-bit (arm64) dengan Vulkan 1.1; Android 8.0 atau lebih baru.
+
+```bash
+dotnet workload install android
+bash packaging/android/build-android.sh     # dist/out/BarudakBogor-<versi>.aab (Google Play) dan -android-arm64.apk
+python packaging/android/adb_install.py dist/out/BarudakBogor-<versi>-android-arm64.apk --launch com.syubadubin.barudakbogor
+```
+
+- Skrip build menandatangani dengan kunci unggah di `~/.barudakbogor-signing` bila ada, dan dengan kunci debug SDK bila tidak.
+- `adb_install.py` menyetujui dialog "pasang lewat USB" di EMUI, MIUI, dan ColorOS. Ia hanya menekan tombol konfirmasi dari pemasang yang menyebut nama aplikasi ini, tidak pernah tombol pasang dari daftar aplikasi rekomendasi.
+- Kontrol sentuh: joystick virtual di kiri bawah, geser di bagian lain layar untuk memutar kamera, tombol aksi, lari, lompat (jalan kaki) serta gas, rem, klakson (di kendaraan). Antarmuka diskalakan agar tata letak 1280 x 720 muat di layar apa pun.
+- Android hanya menawarkan grafis Hemat dan belum bersuara. Di tablet uji (Kirin 710, Mali-G51) game berjalan sekitar 3–5 fps, dan sesekali (setelah 8–10 menit) perangkat GPU "lost" lalu aplikasi tertutup.
+- Tur tangkapan layar juga bisa dijalankan di perangkat: `adb shell am start -S -n com.syubadubin.barudakbogor/.MainActivity --ez capture true [--es only a,b] [--es quality Hemat]`, lalu `adb pull /sdcard/Android/data/com.syubadubin.barudakbogor/files/capture`.
+- `packaging/android/frame_times.py` membaca waktu frame game yang sebenarnya dari SurfaceFlinger; `check_16k.py` memeriksa perataan halaman memori 16 KB yang diwajibkan Google Play.
+
+Semua bahan listing Play Store (teks, grafis, kebijakan privasi, jawaban kuesioner) ada di `store/play`.
+
 ## Membuat ulang aset
 
 ```bash
